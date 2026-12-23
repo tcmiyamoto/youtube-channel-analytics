@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Run dbt from anywhere with warehouse credentials loaded from the project's .env.
+# Usage: scripts/dbt build    |    scripts/dbt run -s mart_artist_popularity
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+export DBT_PROJECT_DIR="$ROOT/dbt" DBT_PROFILES_DIR="$ROOT/dbt"
+exec "$ROOT/.venv/bin/dotenv" -f "$ROOT/.env" run --no-override -- "$ROOT/.venv/bin/dbt" "$@"

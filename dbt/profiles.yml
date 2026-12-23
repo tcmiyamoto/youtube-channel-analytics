@@ -1,0 +1,14 @@
+# Credentials come from environment variables (loaded from .env by scripts/dbt), never this file.
+# Locally the warehouse is localhost:5433; inside Docker it's warehouse:5432 (set in compose).
+youtube_music:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('WAREHOUSE_HOST', 'localhost') }}"
+      port: "{{ env_var('WAREHOUSE_PORT', '5433') | as_number }}"
+      user: "{{ env_var('WAREHOUSE_USER') }}"
+      password: "{{ env_var('WAREHOUSE_PASSWORD') }}"
+      dbname: "{{ env_var('WAREHOUSE_DB') }}"
+      schema: silver
+      threads: 4

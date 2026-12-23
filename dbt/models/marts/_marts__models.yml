@@ -1,0 +1,107 @@
+version: 2
+
+models:
+  - name: dim_artist
+    description: Seed artists with their channel's latest stats and API topic genres.
+    columns:
+      - name: channel_id
+        data_tests: [unique, not_null]
+      - name: artist_name
+        data_tests: [not_null]
+      - name: primary_genre
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: &genres ["pop", "hip hop", "r&b", "rock", "latin", "k-pop", "country", "electronic"]
+      - name: api_topic_agrees
+        description: True if the channel's YouTube topic tags include a genre matching the hand tag.
+
+  - name: dim_video
+    description: Latest attributes per video, seed artists and chart videos alike.
+    columns:
+      - name: video_id
+        data_tests: [unique, not_null]
+      - name: channel_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_artist')
+                field: channel_id
+              config:
+                where: is_seed_artist
+      - name: primary_genre
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: *genres
+
+  - name: fct_video_daily_snapshot
+    description: Daily views/likes/comments per video with deltas and chart presence (incremental).
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [video_id, snapshot_date]
+    columns:
+      - name: video_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_video')
+                field: video_id
+      - name: snapshot_date
+        data_tests: [not_null]
+
+  - name: fct_chart_appearance
+    description: One row per chart position per region per day.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [snapshot_date, region_code, chart_rank]
+    columns:
+      - name: video_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_video')
+                field: video_id
+      - name: chart_rank
+        data_tests: [not_null]
+
+  - name: mart_artist_popularity
+    description: Q1. Per-artist views (all time), growth (7/30 day), and chart presence.
+    columns:
+      - name: channel_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_artist')
+                field: channel_id
+
+  - name: mart_genre_popularity
+    description: Q2. Per-genre rollups by hand tag and by API topic, plus tag agreement.
+    columns:
+      - name: genre
+        data_tests:
+          - unique
+          - not_null
+          - accepted_values:
+              arguments:
+                values: *genres
+
+  - name: mart_video_velocity
+    description: Q3. Fastest-growing videos by views gained over the trailing 7 days.
+    columns:
+      - name: video_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_video')
+                field: video_id

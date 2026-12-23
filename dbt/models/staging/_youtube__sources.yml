@@ -1,0 +1,28 @@
+version: 2
+
+sources:
+  - name: youtube
+    description: Raw YouTube Data API v3 payloads, appended daily by the Python loader.
+    schema: bronze
+    config:
+      loaded_at_field: extracted_at
+      freshness:
+        warn_after: {count: 26, period: hour}
+        error_after: {count: 50, period: hour}
+    tables:
+      - name: raw_channels
+        description: channels.list payload per seed channel per snapshot date.
+      - name: raw_videos
+        description: videos.list payload per video per snapshot date per source.
+        columns:
+          - name: source
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: ["artist_uploads", "music_chart"]
+      - name: raw_chart_entries
+        description: Music chart position per region per snapshot date.
+      - name: extract_runs
+        description: Audit log of every extract (quota used, row counts).
+        config:
+          freshness: null

@@ -3,7 +3,7 @@
 Daily ELT pipeline that snapshots YouTube music video stats into a Postgres medallion
 warehouse (bronze → silver → gold) using Python, Airflow, dbt, and Soda.
 
-Status: Phase 3 (extraction + bronze load working from the command line). Architecture diagram, setup, and findings to come.
+Status: Phase 4 (dbt silver + gold models and tests). Architecture diagram, setup, and findings to come.
 
 ## Quick start (Phase 1)
 
@@ -45,3 +45,16 @@ reads them into `bronze.*` in one transaction. Rerunning a date replaces that da
 never creates duplicates. `bronze.extract_runs` logs quota used and row counts for every run.
 
 Seed artists live in `dbt/seeds/artists.csv` (32 artists, 4 per genre).
+
+## dbt models (Phase 4)
+
+```bash
+scripts/dbt build        # seeds, models, and tests (credentials loaded from .env)
+```
+
+| Layer | Schema | Models |
+|---|---|---|
+| Silver | `silver` | `stg_youtube__channels`, `stg_youtube__videos`, `stg_youtube__chart_entries`, `int_video_daily_stats`, seeds `artists`, `topic_genre_map` |
+| Gold | `gold` | `dim_artist`, `dim_video`, `fct_video_daily_snapshot` (incremental), `fct_chart_appearance`, `mart_artist_popularity`, `mart_genre_popularity`, `mart_video_velocity` |
+
+Growth and velocity columns fill in once two or more daily snapshots exist.

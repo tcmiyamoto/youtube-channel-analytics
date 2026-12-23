@@ -1,0 +1,25 @@
+version: 2
+
+seeds:
+  - name: artists
+    description: Hand-curated seed artists with a hand-tagged primary genre.
+    columns:
+      - name: channel_handle
+        data_tests: [unique, not_null]
+      - name: artist_name
+        data_tests: [not_null]
+      - name: primary_genre
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["pop", "hip hop", "r&b", "rock", "latin", "k-pop", "country", "electronic"]
+
+  - name: topic_genre_map
+    description: >
+      Maps YouTube topic slugs (from Wikipedia URLs) to an API genre label and to the seed
+      genre it should agree with. Music_of_Asia is broad, so it maps to "asian music" and
+      counts as agreeing with the k-pop hand tag.
+    columns:
+      - name: topic_slug
+        data_tests: [unique, not_null]

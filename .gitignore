@@ -28,3 +28,4 @@ dbt/dbt_packages/
 # Python packaging build output (pip install -e .)
 *.egg-info/
 build/
+dbt/.user.yml

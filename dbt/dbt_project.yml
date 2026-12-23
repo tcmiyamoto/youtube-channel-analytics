@@ -1,0 +1,43 @@
+name: youtube_music
+version: "1.0.0"
+profile: youtube_music
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # CLAUDE.md defines Shorts as <= 60s. (YouTube has allowed Shorts up to 3 minutes since
+  # Oct 2024, so duration alone can't identify every Short; this is a documented proxy.)
+  shorts_max_seconds: 60
+  # Incremental facts reprocess this many recent days, so a same-day rerun or a late
+  # reload is picked up without a full refresh.
+  incremental_lookback_days: 3
+
+models:
+  youtube_music:
+    staging:
+      +schema: silver
+      +materialized: view
+    intermediate:
+      +schema: silver
+      +materialized: table
+    marts:
+      +schema: gold
+      +materialized: table
+
+seeds:
+  youtube_music:
+    +schema: silver
+    artists:
+      +column_types:
+        artist_name: text
+        channel_handle: text
+        primary_genre: text
+    topic_genre_map:
+      +column_types:
+        topic_slug: text
+        api_genre: text
+        seed_genre: text
