@@ -1,60 +1,118 @@
-# YouTube Music Data Pipeline
+# YouTube Top Channels Analytics
 
-Daily ELT pipeline that snapshots YouTube music video stats into a Postgres medallion
-warehouse (bronze → silver → gold) using Python, Airflow, dbt, and Soda.
+A data engineering portfolio project. It backfills the full video catalogs of YouTube's
+50 most-subscribed channels (TV networks and news excluded) into a Postgres warehouse,
+models them with dbt, and gates them with data quality checks, all orchestrated by Airflow
+in Docker.
 
-Status: Phase 4 (dbt silver + gold models and tests). Architecture diagram, setup, and findings to come.
+The interesting engineering problem: the full pull is about **275,000 videos and 11,000 API
+quota units**, more than the API allows in a day (10,000). So the extract is built as a
+**resumable, quota-aware, idempotent backfill** that stops cleanly when its budget runs out
+and picks up exactly where it left off the next day, even after a crash.
 
-## Quick start (Phase 1)
+## Questions it answers
+
+1. Which kinds of channels (creator, kids, music label, artist, sports...) dominate subscribers vs views?
+2. Shorts vs long-form: how much output and how many views come from each?
+3. What do the top-performing videos have in common (length, title, tags, upload timing)?
+4. Does upload cadence relate to views per video?
+5. How do lifetime views relate to video age?
+6. How does engagement (likes and comments per view) differ by channel type, language, and country?
+
+Findings will be written up here once the models are built (Phase 7).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    API[YouTube Data API v3] -->|channels / playlistItems / videos| EXT[Python backfill<br/>src/youtube_pipeline]
+    SEED[channels.csv<br/>50 seed channels] --> EXT
+    EXT -->|JSONL| LAND[(Landing zone<br/>data/landing)]
+    LAND --> BRONZE[(Bronze<br/>raw jsonb)]
+    EXT <-->|checkpoint| PROG[(backfill_progress)]
+    BRONZE --> SILVER[(Silver<br/>dbt staging)]
+    SILVER --> GOLD[(Gold<br/>dbt marts)]
+    GOLD --> SODA{Soda checks}
+    subgraph Postgres warehouse
+        BRONZE
+        PROG
+        SILVER
+        GOLD
+    end
+    AF[Airflow 3<br/>LocalExecutor] -. orchestrates .-> EXT
+    AF -. orchestrates .-> SILVER
+    AF -. orchestrates .-> SODA
+```
+
+| Layer | What it holds | Built by |
+|---|---|---|
+| Landing | Raw API responses as JSON-lines files | Python |
+| Bronze | Raw payloads (`jsonb`), append-only, plus backfill checkpoints and a run audit log | Python |
+| Silver | Parsed, typed, deduplicated tables | dbt |
+| Gold | Dimensions, facts, and analysis marts | dbt |
+
+More detail: [docs/architecture.md](docs/architecture.md).
+
+## Stack
+
+Python 3.11 · YouTube Data API v3 · PostgreSQL 16 · Apache Airflow 3.4 (LocalExecutor) ·
+dbt-core 1.12 · Soda Core · pytest · GitHub Actions · Docker Compose
+
+## Quick start
+
+Requires Docker Desktop, Python 3.11, and a YouTube Data API key
+([how to get one](docs/runbook.md#get-an-api-key)).
 
 ```bash
 python3.11 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
-cp .env.example .env   # then add your YOUTUBE_API_KEY
-.venv/bin/python scripts/smoke_test.py
-```
-
-## Local stack (Phase 2)
-
-Airflow 3.4 (LocalExecutor) and two Postgres 16 containers: one for Airflow's metadata,
-one for the warehouse.
-
-```bash
-cp .env.example .env          # fill in passwords and secrets (see comments in the file)
-docker compose up -d --build  # first run builds the Airflow image
-docker compose ps             # all services should be "healthy"
-```
-
-| What | Where |
-|---|---|
-| Airflow UI | http://localhost:8080 (login: `AIRFLOW_ADMIN_USER` / `AIRFLOW_ADMIN_PASSWORD` from `.env`) |
-| Warehouse Postgres | `localhost:5433`, database/user/password from `.env` |
-
-Stop with `docker compose down` (data is kept). `docker compose down -v` also deletes the data.
-
-## Extract + bronze load (Phase 3)
-
-```bash
 .venv/bin/pip install -r requirements-dev.txt -e .
-.venv/bin/python -m youtube_pipeline run            # both extracts, then load (~2.5 min, ~910 quota units)
-.venv/bin/python -m youtube_pipeline load --snapshot-date 2026-12-22   # reload a landed date
+cp .env.example .env              # add your API key and generate passwords (see comments in the file)
+docker compose up -d --build      # Airflow + Postgres; first run builds the image
+.venv/bin/python -m youtube_pipeline backfill   # resumes from where the last run stopped
+.venv/bin/python -m youtube_pipeline status     # per-channel progress and coverage
 ```
 
-Extracts write JSON-lines files to `data/landing/snapshot_date=YYYY-MM-DD/<source>/`; the load
-reads them into `bronze.*` in one transaction. Rerunning a date replaces that date's rows, so it
-never creates duplicates. `bronze.extract_runs` logs quota used and row counts for every run.
+| Service | Where |
+|---|---|
+| Airflow UI | http://localhost:8080 (login from `.env`) |
+| Warehouse Postgres | `localhost:5433` (credentials from `.env`) |
 
-Seed artists live in `dbt/seeds/artists.csv` (32 artists, 4 per genre).
+Day-to-day operation and recovery: [docs/runbook.md](docs/runbook.md).
 
-## dbt models (Phase 4)
+## Documentation
 
-```bash
-scripts/dbt build        # seeds, models, and tests (credentials loaded from .env)
+| Doc | What's in it |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | Components, data flow, and why each design choice was made |
+| [docs/backfill.md](docs/backfill.md) | How the resumable backfill works, its failure modes, and how resume was tested |
+| [docs/data-sources.md](docs/data-sources.md) | How the 50 channels were chosen, API endpoints and quota costs, known API quirks |
+| [docs/runbook.md](docs/runbook.md) | Commands for running, monitoring, and recovering the pipeline |
+
+## Repo layout
+
+```
+dags/                 Airflow DAGs (thin wrappers around src/)
+src/youtube_pipeline/ extraction and loading package, testable without Airflow
+dbt/                  dbt project (staging, intermediate, marts; seeds/channels.csv)
+soda/                 Soda data quality checks
+tests/                unit tests (mocked API) and integration tests (real Postgres)
+docker/               Airflow Dockerfile and warehouse init scripts
+docs/                 project documentation
+scripts/              helper scripts (dbt wrapper, API smoke test)
 ```
 
-| Layer | Schema | Models |
+## Status
+
+| Phase | | |
 |---|---|---|
-| Silver | `silver` | `stg_youtube__channels`, `stg_youtube__videos`, `stg_youtube__chart_entries`, `int_video_daily_stats`, seeds `artists`, `topic_genre_map` |
-| Gold | `gold` | `dim_artist`, `dim_video`, `fct_video_daily_snapshot` (incremental), `fct_chart_appearance`, `mart_artist_popularity`, `mart_genre_popularity`, `mart_video_velocity` |
+| 1 | Scaffold + API smoke test | ✅ |
+| 2 | Docker + Postgres + Airflow | ✅ |
+| 3 | Channel seed + resumable backfill + bronze | 🔄 backfill running |
+| 4 | dbt silver + gold models and tests | |
+| 5 | Soda quality gates + Airflow DAGs | |
+| 6 | pytest suites + GitHub Actions CI | |
+| 7 | Findings | |
 
-Growth and velocity columns fill in once two or more daily snapshots exist.
+The project began as a daily music-video tracker (phases 1–4 of that version are in the git
+history) and was re-scoped to platform-wide channel analytics. The dbt models in `dbt/` are
+still from the music version until Phase 4 replaces them.

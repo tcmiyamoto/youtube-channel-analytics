@@ -1,0 +1,91 @@
+# Runbook
+
+How to run, check, and recover the pipeline. All Python commands use the project's `.venv`.
+
+## First-time setup
+
+### Get an API key
+
+1. In the [Google Cloud Console](https://console.cloud.google.com/), create a project.
+2. APIs & Services → Library → enable **YouTube Data API v3**.
+3. APIs & Services → Credentials → Create credentials → API key. Restrict it to the
+   YouTube Data API v3.
+4. Put it in `.env` as `YOUTUBE_API_KEY=...`. Never commit `.env` or paste the key anywhere.
+
+### Install and start
+
+```bash
+python3.11 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt -e .
+cp .env.example .env          # fill in the key, passwords, and secrets (instructions in the file)
+docker compose up -d --build
+docker compose ps             # every service should say "healthy"
+```
+
+## Running the backfill
+
+```bash
+.venv/bin/python -m youtube_pipeline backfill               # default budget: 9,000 units
+.venv/bin/python -m youtube_pipeline backfill --budget 500  # smaller budget
+.venv/bin/python -m youtube_pipeline backfill --max-pages 5 # stop after 5 pages (testing)
+```
+
+Run it once a day until `status` shows every channel `done`. A run takes about 15–20 minutes
+at full budget, and the machine has to stay awake for it (the screen can turn off).
+
+If quota was already used earlier the same day, lower `--budget` to what's left. If you
+guess too high, nothing breaks: the run stops cleanly when YouTube says the quota is gone.
+
+## Checking progress
+
+```bash
+.venv/bin/python -m youtube_pipeline status
+```
+
+Shows each channel's status, pages done, videos stored, the channel's own `videoCount`, and
+coverage.
+
+Useful SQL (connect to `localhost:5433` with the credentials in `.env`):
+
+```sql
+-- every run: quota used, pages, why it stopped
+select run_id, started_at, quota_units, quota_cap, pages, videos_inserted, stop_reason
+from bronze.backfill_runs order by started_at;
+
+-- quota used today (Pacific)
+select sum(quota_units) from bronze.backfill_runs
+where (started_at at time zone 'America/Los_Angeles')::date = (now() at time zone 'America/Los_Angeles')::date;
+
+-- integrity: these two numbers must match
+select count(*), count(distinct video_id) from bronze.raw_videos;
+```
+
+Logs for a manual run go to the terminal. Airflow task logs (Phase 5) are in the Airflow
+UI, and in `logs/` on disk.
+
+## Recovering
+
+| Situation | What to do |
+|---|---|
+| Run stopped with `budget` or `youtube_daily_quota` | Nothing. Run again after midnight Pacific. |
+| Run was killed, or the laptop slept | Run again. It redoes the one page that was in flight. |
+| Run stopped with `error` | Read the log line starting `YouTube API failure:`. 400 or 403 errors that aren't quota usually mean a bad key or a channel ID that no longer exists. Then rerun. |
+| "API key is empty" | `YOUTUBE_API_KEY` is missing from `.env`. |
+| Can't connect to Postgres | `docker compose ps`; if the warehouse is down, `docker compose up -d`. Check `docker compose logs warehouse`. |
+| Port 8080 or 5433 already in use | Another Docker project is running. Stop it, or change `AIRFLOW_PORT` / `WAREHOUSE_PORT` in `.env`. |
+
+## Starting a fresh backfill
+
+Set a new `BACKFILL_ID` in `.env` (for example `2027-06`) and run `backfill`. The new pass
+gets its own progress rows and its own video rows; the old pass stays untouched. Don't
+delete rows from `bronze` to "restart".
+
+## Stopping and cleaning up
+
+```bash
+docker compose down       # stop everything; data is kept in Docker volumes
+docker compose down -v    # stop and DELETE all warehouse and Airflow data
+```
+
+Landing files under `data/landing/` are safe to delete once their pages are in bronze. The
+backfill pages take roughly 1–2 GB.
