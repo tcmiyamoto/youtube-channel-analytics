@@ -1,0 +1,3 @@
+# Local dev dependencies (installed into .venv). Pinned for reproducibility.
+requests==2.34.2
+python-dotenv==1.2.4
