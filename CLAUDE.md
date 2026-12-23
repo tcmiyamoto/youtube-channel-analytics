@@ -1,13 +1,17 @@
-# YouTube Music Data Pipeline
+# YouTube Top Channels Analytics Pipeline
 
 ## What this project is
 
-A portfolio data engineering project. It pulls YouTube data on music videos every day, keeps a history of how view counts change, and answers:
+A portfolio data engineering project. It backfills the full video catalogs of YouTube's 50 most-subscribed channels (TV networks and news removed) into a Postgres warehouse, models them with dbt, and answers:
 
-1. Which artists have the most popular music videos, all time and right now?
-2. Which genres dominate views, likes, and the daily Music chart?
-3. Which videos are growing fastest (daily view velocity)?
-4. What do the most popular videos have in common (length, age, upload timing)?
+1. Which kinds of channels (creator, kids, music label, artist, sports...) dominate subscribers vs views? How do views per video and views per subscriber compare?
+2. Shorts vs long-form: how much of each channel's output and views come from Shorts, and how does that differ by channel type?
+3. What do the top-performing videos have in common (duration, title features, tags, upload day and hour)?
+4. Does upload cadence relate to performance? Do channels that post more get more views per video, or fewer?
+5. Lifecycle: how do lifetime views relate to video age (older videos have had longer to accumulate)?
+6. Engagement: likes and comments per view by channel type, language, and country.
+
+This is a **one-time backfill plus an optional weekly refresh**, not a daily pipeline. The data engineering focus is a resumable, quota-aware, idempotent backfill that spans several days, and is then modeled and quality-gated.
 
 Reference project (structure and teaching value only, don't copy its row-by-row upsert logic):
 https://github.com/Morobang/youtube-data-pipeline
@@ -19,79 +23,93 @@ The owner (Tyler) is a marketing analytics consultant who knows SQL, dbt, and wa
 - Python 3.11 for extraction
 - YouTube Data API v3 (source)
 - PostgreSQL (warehouse) in Docker
-- Apache Airflow (orchestration) in Docker via docker-compose. Use LocalExecutor, not Celery, to keep RAM low (dev machine is an Intel MacBook)
+- Apache Airflow 3.4.1 (orchestration) in Docker via docker-compose. LocalExecutor, not Celery, to keep RAM low (dev machine is an Intel MacBook)
 - dbt-core + dbt-postgres for all transformations (silver and gold layers)
 - Soda Core (soda-core-postgres) for data quality gates
 - pytest for unit and integration tests
 - GitHub Actions for CI (lint, tests, dbt build against a throwaway Postgres service)
 
-Local Python environment: a project-local virtualenv at `.venv` built with Python 3.11 (`python3.11 -m venv .venv`), listed in `.gitignore`. Use it for the smoke test script, pytest, and dbt. Never install into the global Python or reuse another project's environment. Airflow and Postgres run in Docker, not in `.venv`.
+Local Python environment: a project-local virtualenv at `.venv` built with Python 3.11 (`python3.11 -m venv .venv`), listed in `.gitignore`. Use it for scripts, pytest, and dbt. Never install into the global Python or reuse another project's environment. Airflow and Postgres run in Docker, not in `.venv`.
 
-Pin versions in requirements files. Prefer a recent stable Airflow 2.x or 3.x; pick one, state why, and keep imports consistent with it.
+Pin versions in requirements files.
 
-## Data sources
+## Data source
 
-### 1. Artist channels (seed list)
-- `seeds/artists.csv` with columns: `artist_name, channel_handle, primary_genre`
-- Start with about 30 artists across 6 to 8 genres (pop, hip hop, R&B, rock, Latin, K-pop, country, electronic). Genre is hand-tagged in the seed because the API has no clean genre field.
-- Also capture `topicDetails.topicCategories` from the API (Wikipedia URLs like `.../Hip_hop_music`) as a secondary, API-derived genre signal, and compare it to the hand tags in a mart.
-- Flow: `channels.list` (forHandle, parts: snippet, statistics, contentDetails, topicDetails) to get the uploads playlist, then `playlistItems.list` to page through video IDs, then `videos.list` in batches of 50 (parts: snippet, contentDetails, statistics, topicDetails).
+### Channel seed
+- `dbt/seeds/channels.csv` with columns: `rank, channel_id, channel_name, channel_type, primary_language, country`
+- Source: Wikipedia "List of most-subscribed YouTube channels" (snapshot taken December 2026). Take the top 50 after removing **TV networks and news channels** (e.g. SET India, Sony SAB, Zee TV, Colors TV, Aaj Tak, ARY Digital, HAR PAL GEO, WWE), and backfill from the rest of the list until there are 50.
+- `channel_type` is hand-tagged, because the API has no clean category for a channel. Accepted values: `creator, kids, music_label, music_artist, sports, how_to, film_clips, faith, gaming`. Adjust the list once, in the seed and in the accepted_values test together.
+- Look channels up by **channel ID**, not handle. IDs are stable, and one `channels.list` call takes 50 of them.
 
-### 2. Daily Music chart
-- `videos.list?chart=mostPopular&videoCategoryId=10&regionCode=<region>&maxResults=50` (page to 200 if available)
-- Regions (decided 2026-12-22): US, GB, MX, BR, KR, JP, IN, NG, DE, FR, configurable via `CHART_REGIONS`. 1 unit per region per day.
-- Store rank (position in that region's response), region code, and snapshot date.
-- **Verified (Phase 1):** the endpoint still returns Music results after the July 2025 Trending page retirement, but only 30 videos per region (no second page).
+### Flow
+1. `channels.list?id=<up to 50 ids>` (parts: snippet, statistics, contentDetails, topicDetails, brandingSettings): **1 unit for all 50**. Gives the uploads playlist ID and the channel totals (subscriberCount, viewCount, videoCount).
+2. `playlistItems.list` on each uploads playlist, 50 per page, to collect video IDs.
+3. `videos.list` in batches of 50 (parts: snippet, contentDetails, statistics, topicDetails).
+
+### Known API limits (verified)
+- The uploads playlist only returns the **~20,000 newest videos** per channel. Five seed channels have more than that (T-Series, T-Series Bhakti Sagar, ZAMZAM BROTHERS, Wave Music, Movieclips). Accept the cap, and record coverage (`videos_fetched / channel videoCount`) per channel so the marts can say so.
+- An official artist channel's uploads playlist can include merged VEVO videos whose `snippet.channelId` is the VEVO channel. Always credit a video to the channel whose playlist it came from (`seed_channel_id`), not to `snippet.channelId`.
+- Live and upcoming streams report duration `P0D` and can show 0 views. Flag them and exclude them from duration and Shorts stats.
+- Shorts are not labeled in the API. Use duration as a proxy (see Open decisions).
 
 ### Quota rules
 - Daily quota is 10,000 units. channels.list, playlistItems.list, and videos.list cost 1 unit per call. `search.list` costs 100: never use it.
-- Log units used per run. Add a cap so a run stops before blowing the quota.
-- Retry with exponential backoff on 403 quotaExceeded / 5xx, and fail the task cleanly.
+- Expected full backfill: about 275k videos, about 11,000 units, so **two to three days of quota**.
+- Log units used per run. Each run has a budget (default about 9,000, `YOUTUBE_QUOTA_CAP_PER_RUN`), and it stops cleanly before the budget runs out.
+- Retry with exponential backoff on 5xx / 429 / rate limits. Fail fast on `quotaExceeded` / `dailyLimitExceeded`, and leave progress saved so the next run resumes.
+
+## Resumable backfill (core DE piece)
+
+- A progress table, `bronze.backfill_progress(channel_id, status, next_page_token, videos_listed, videos_fetched, updated_at)`, where status is `pending | in_progress | done`.
+- Each run takes channels in seed rank order. For each channel it pages the uploads playlist from the saved token, fetches video details for that page, lands the page and loads it, then saves the next page token. **The checkpoint is saved after the page is loaded**, so a crash can only redo one page, never skip one.
+- When the quota budget is used up, the run stops and exits successfully (it hit its budget; nothing failed). The next run picks up where it left off.
+- Video loads are idempotent on `(backfill_id, video_id)`: a redone page inserts nothing new.
+- When every channel is `done`, run a reconciliation: videos fetched vs `videoCount`, per channel.
 
 ## Architecture
 
 Medallion layers in Postgres:
 
 **Bronze (raw, append-only, loaded by Python):**
-- `bronze.raw_channels(channel_id, extracted_at, run_id, payload jsonb)`
-- `bronze.raw_videos(video_id, extracted_at, run_id, source, payload jsonb)` where source is `artist_uploads` or `music_chart`
-- `bronze.raw_chart_entries(snapshot_date, region_code, rank, video_id, extracted_at, run_id)`
-- Never update or delete in bronze. Each run appends a new snapshot. This is the key fix over the reference repo, which overwrote stats and lost history.
-- Load in bulk (`COPY` or `execute_values`), not row by row. Loads must be idempotent: rerunning the same date must not create duplicates (delete-then-insert by run date, or a unique key on (video_id, snapshot_date)).
+- `bronze.raw_channels(snapshot_date, channel_id, extracted_at, run_id, payload jsonb)`, unique on (snapshot_date, channel_id). Written by the backfill and by each weekly refresh.
+- `bronze.raw_videos(backfill_id, video_id, seed_channel_id, extracted_at, run_id, payload jsonb)`, unique on (backfill_id, video_id)
+- `bronze.backfill_progress` (above), the only bronze table that is updated in place, because it holds pipeline state, not source data
+- `bronze.extract_runs`: audit row per run (units used, rows loaded, stop reason)
+- Load in bulk (`execute_values` or `COPY`), not row by row. Raw JSON lands in `data/landing/` as JSONL first, then gets loaded.
 
 **Silver (dbt staging + intermediate):**
-- `stg_youtube__channels`, `stg_youtube__videos`, `stg_youtube__chart_entries`: parse JSON, cast types, parse ISO 8601 durations to seconds, flag Shorts (duration <= 60s), dedupe to one row per video per day.
-- `int_video_daily_stats`: one row per video per day with views, likes, comments, and day-over-day deltas.
+- `stg_youtube__channels`, `stg_youtube__videos`: parse JSON, cast types, parse ISO 8601 durations to seconds, flag Shorts and live/upcoming, dedupe to one row per video
+- Intermediate models as needed (e.g. title features: length, has number, has emoji, all caps ratio, question mark; upload day of week and hour in UTC; video age at extraction)
 
 **Gold (dbt marts):**
-- `dim_artist`, `dim_video`
-- `fct_video_daily_snapshot` (incremental)
-- `fct_chart_appearance`
-- `mart_artist_popularity`: total views, top video, median views per video, 7 and 30 day view growth, chart days
-- `mart_genre_popularity`: same rollups by genre, plus hand tag vs API topic agreement
-- `mart_video_velocity`: fastest-growing videos over trailing 7 days
+- `dim_channel` (seed attributes + latest API stats), `dim_video`
+- `fct_video` (one row per video: stats as of extraction, duration, format, timing, engagement)
+- `fct_channel_snapshot` (incremental, one row per channel per snapshot date, for the weekly refresh)
+- `mart_channel_overview`: subs, views, videos, views per video, views per subscriber, coverage, by channel and by channel type
+- `mart_shorts_vs_long`: share of output and views by format, per channel and channel type
+- `mart_video_success_factors`: top decile vs the rest, compared on duration, title features, tags, and timing
+- `mart_upload_cadence`: uploads per month vs median views per video
+- `mart_video_lifecycle`: views by video age bucket
+- `mart_engagement`: likes and comments per view by channel type, language, and country
 
-dbt tests: unique and not_null on keys, relationships between facts and dims, accepted_values on source and genre, and a custom test that likes and comments never exceed views.
+dbt tests: unique and not_null on keys, relationships between facts and dims, accepted_values on channel_type, the custom test that likes and comments never exceed views (warn above 0 rows, error above 50; real API anomalies exist), and a check that every seed channel has rows.
 
 ## Orchestration (Airflow)
 
-One main daily DAG (or a small chain of DAGs, your call, explain it):
-1. `extract_artist_channels` and `extract_music_chart` (parallel)
-2. `load_bronze`
-3. `soda_check_bronze` (row counts above threshold, no null IDs, no duplicate (video_id, snapshot_date))
-4. `dbt_build` (BashOperator running `dbt build` inside the Airflow container is fine)
-5. `soda_check_gold` (halts the run on failure)
+Two DAGs:
+1. **`youtube_backfill`**: daily in America/Los_Angeles, `catchup=False`. `extract_and_load_batch`, which runs until done or out of budget, then `soda_check_bronze`, then `dbt_build`, then `soda_check_gold`. Once progress shows every channel `done`, the extract task is a no-op, and Tyler can pause the DAG.
+2. **`youtube_channel_refresh`**: weekly (decided: build it). One `channels.list` call for all 50 (1 unit), then load, Soda, and dbt build. Optionally re-pull stats for each channel's most recent N videos.
 
-Schedule daily in America/Los_Angeles. `catchup=False`. Pass API key via Airflow connection or env var, never hardcoded.
+Soda bronze checks: no null IDs, no duplicate (backfill_id, video_id), row count growing or flat run over run. Soda gold checks halt the run on failure. Pass the API key via env var or an Airflow connection, never hardcoded.
 
 ## Repo layout (target)
 
 ```
 dags/                 Airflow DAGs
 src/youtube_pipeline/ extraction + loading package (importable, testable outside Airflow)
-dbt/                  dbt project (models/staging, intermediate, marts; seeds/artists.csv)
+dbt/                  dbt project (models/staging, intermediate, marts; seeds/channels.csv)
 soda/                 Soda configuration + checks
-tests/unit/           pure Python tests (parsing, batching, pagination with mocked API)
+tests/unit/           pure Python tests (parsing, batching, pagination and resume with mocked API)
 tests/integration/    tests against a real Postgres container
 docker/               Dockerfile, init scripts
 .github/workflows/    CI
@@ -106,13 +124,20 @@ Keep extraction logic in `src/` as plain functions, with Airflow tasks as thin w
 
 Work one phase at a time. At the end of each phase: run it, show Tyler the result, commit with a clear message, and wait for his go-ahead before the next phase.
 
-1. **Scaffold + API smoke test.** Create a project virtualenv with `python3.11 -m venv .venv` (check `python3.11` exists first; if not, tell Tyler to run `brew install python@3.11`), install dev dependencies into it, and add `.vscode/settings.json` with `"python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python"` so VS Code uses it instead of another project's interpreter. Then: repo layout, `.env.example`, `.gitignore`, a standalone script that pulls one artist channel and the Music chart and prints counts and quota used. Confirm the chart endpoint works.
-2. **Docker + Postgres + Airflow up.** docker-compose with LocalExecutor, Airflow UI on localhost:8080, Postgres reachable. Check memory use and report it.
-3. **Extract + bronze load.** Full seed list, bulk idempotent loads, quota logging. Run twice on the same day and prove no duplicates.
-4. **dbt silver + gold.** All models and tests passing via `dbt build`.
-5. **Soda gates + full DAG.** End-to-end run in Airflow, including a deliberately failing check to prove the gate halts the run.
-6. **Tests + CI.** pytest suites and a GitHub Actions workflow that runs lint, unit tests, and dbt build against a Postgres service container.
-7. **Findings.** After a week or more of daily snapshots, write SQL answering the four questions above and summarize them in the README.
+1. **Scaffold + API smoke test.** Done (from the earlier music version of this project).
+2. **Docker + Postgres + Airflow up.** Done.
+3. **Seed + resumable backfill + bronze.** Write `channels.csv`. Adapt the existing extract and load code for the channel-ID flow, the progress table, and per-run budgets. Prove resume works: run with a small budget, kill the run, rerun, and show no duplicates and no skipped pages. Then start the real backfill.
+4. **dbt silver + gold.** Replace the music models with the models above. All models and tests pass via `dbt build`.
+5. **Soda gates + DAGs.** Both DAGs run end to end in Airflow, including a deliberately failing check to prove the gate halts the run.
+6. **Tests + CI.** pytest suites, including resume logic with a mocked API, and a GitHub Actions workflow that runs lint, unit tests, and dbt build against a Postgres service container.
+7. **Findings.** SQL answering the six questions above, summarized in the README with the coverage caveats.
+
+## Decisions (2026-12-22)
+
+- **Shorts threshold:** 180s, set by a dbt var (`shorts_max_seconds`), because Shorts can be up to 3 minutes since October 2024. The Shorts mart breaks out 61–180s so the effect of the choice is visible.
+- **Movieclips:** kept, tagged `film_clips`. It is on the list after exclusions; its 20k cap shows in the coverage column.
+- **Weekly refresh:** build it. It costs 1 unit a week and gives `fct_channel_snapshot` real incremental history.
+- **Repo name:** still `youtube-music-pipeline`; a rename is pending Tyler's confirmation.
 
 ## Rules
 
