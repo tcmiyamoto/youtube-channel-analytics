@@ -39,7 +39,12 @@ models:
       - name: snapshot_date
         data_tests: [not_null]
       - name: channel_id
+        description: The channel that owns the video (snippet.channelId), e.g. an artist's VEVO channel.
         data_tests: [not_null]
+      - name: seed_channel_id
+        description: >
+          The seed artist channel whose uploads playlist listed this video. Null for videos
+          seen only on the chart. Use this, not channel_id, to credit videos to artists.
       - name: duration_seconds
         description: Seconds, parsed from the ISO 8601 duration. 0 for live/upcoming streams.
 

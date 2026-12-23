@@ -1,5 +1,7 @@
 -- Latest attributes per video, plus first/last seen dates. Grain: one row per video.
 -- Includes chart videos from channels outside the seed list (is_seed_artist = false).
+-- Artist credit uses the seed channel whose uploads listed the video, because an artist's
+-- uploads include videos owned by their VEVO channel (a different channel_id).
 with latest as (
     select distinct on (video_id) *
     from {{ ref('stg_youtube__videos') }}
@@ -11,7 +13,9 @@ history as (
         video_id,
         min(snapshot_date)       as first_seen_date,
         max(snapshot_date)       as last_seen_date,
-        bool_or(in_music_chart)  as ever_on_chart
+        bool_or(in_music_chart)  as ever_on_chart,
+        (array_agg(seed_channel_id order by snapshot_date desc)
+            filter (where seed_channel_id is not null))[1] as seed_channel_id
     from {{ ref('stg_youtube__videos') }}
     group by video_id
 )
@@ -20,6 +24,8 @@ select
     v.video_id,
     v.channel_id,
     v.channel_title,
+    a.channel_id                                                     as artist_channel_id,
+    (a.channel_id is not null and a.channel_id <> v.channel_id)      as is_merged_channel_upload,
     a.artist_name,
     a.primary_genre,
     (a.channel_id is not null)                                       as is_seed_artist,
@@ -44,4 +50,5 @@ from latest as v
 inner join history as h
     on h.video_id = v.video_id
 left join {{ ref('dim_artist') }} as a
-    on a.channel_id = v.channel_id
+    -- Chart-only videos have no seed channel; fall back to the owner (a seed main channel).
+    on a.channel_id = coalesce(h.seed_channel_id, v.channel_id)

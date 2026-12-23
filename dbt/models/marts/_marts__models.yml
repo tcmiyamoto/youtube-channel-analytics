@@ -23,8 +23,11 @@ models:
       - name: video_id
         data_tests: [unique, not_null]
       - name: channel_id
+        description: Owning channel (snippet.channelId); may be an artist's VEVO channel.
+        data_tests: [not_null]
+      - name: artist_channel_id
+        description: The seed artist channel this video is credited to (via its uploads playlist).
         data_tests:
-          - not_null
           - relationships:
               arguments:
                 to: ref('dim_artist')
@@ -82,6 +85,8 @@ models:
               arguments:
                 to: ref('dim_artist')
                 field: channel_id
+      - name: view_coverage
+        description: Tracked video views / YouTube's channel total. Far below 1 means videos are missing.
 
   - name: mart_genre_popularity
     description: Q2. Per-genre rollups by hand tag and by API topic, plus tag agreement.

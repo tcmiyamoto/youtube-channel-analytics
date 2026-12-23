@@ -83,9 +83,10 @@ def load_snapshot(conn: PgConnection, *, data_dir: Path, snapshot_date: date) ->
                 "bronze.raw_videos",
                 "snapshot_date = %s and source = %s",
                 (snapshot_date, source),
-                "snapshot_date, video_id, source, extracted_at, run_id, payload",
+                "snapshot_date, video_id, source, seed_channel_id, extracted_at, run_id, payload",
                 [
-                    (snapshot_date, r["video_id"], source, r["extracted_at"], run_id, Json(r["payload"]))
+                    (snapshot_date, r["video_id"], source, r.get("seed_channel_id"),
+                     r["extracted_at"], run_id, Json(r["payload"]))
                     for r in landing.read_jsonl(directory / "videos.jsonl")
                 ],
             )

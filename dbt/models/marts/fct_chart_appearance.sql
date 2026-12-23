@@ -8,6 +8,7 @@ select
     d.channel_id,
     d.channel_title,
     d.is_seed_artist,
+    d.artist_channel_id,
     d.artist_name,
     d.primary_genre,
     d.api_genres,

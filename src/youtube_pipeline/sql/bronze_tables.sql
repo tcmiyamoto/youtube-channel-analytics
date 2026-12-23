@@ -29,6 +29,11 @@ create table if not exists bronze.raw_videos (
     constraint raw_videos_one_per_day unique (snapshot_date, source, video_id)
 );
 
+-- The seed channel whose uploads playlist listed this video (null for chart videos).
+-- Differs from payload.snippet.channelId for videos owned by a merged VEVO channel.
+-- Added after the first snapshots, hence ALTER rather than part of CREATE TABLE.
+alter table bronze.raw_videos add column if not exists seed_channel_id text;
+
 create table if not exists bronze.raw_chart_entries (
     snapshot_date  date         not null,
     region_code    text         not null,

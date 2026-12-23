@@ -10,7 +10,7 @@ artist_videos as (
     -- Each seed-artist video as of the latest snapshot. Videos that were deleted or made
     -- private drop out because they no longer appear in the latest snapshot.
     select
-        d.channel_id,
+        d.artist_channel_id as channel_id,
         d.video_id,
         d.title,
         d.is_short,
@@ -52,7 +52,7 @@ top_video as (
 
 growth as (
     select
-        d.channel_id,
+        d.artist_channel_id as channel_id,
         sum(f.views_delta) filter (where f.snapshot_date > ld.snapshot_date - 7)   as views_gained_7d,
         sum(f.views_delta) filter (where f.snapshot_date > ld.snapshot_date - 30)  as views_gained_30d,
         count(distinct f.snapshot_date)                                             as days_of_history
@@ -61,12 +61,12 @@ growth as (
         on d.video_id = f.video_id
     cross join latest_date as ld
     where d.is_seed_artist
-    group by d.channel_id
+    group by d.artist_channel_id
 ),
 
 chart as (
     select
-        channel_id,
+        artist_channel_id as channel_id,
         count(distinct snapshot_date)                                      as chart_days,
         count(*)                                                           as chart_appearances,
         count(distinct region_code)                                        as chart_regions,
@@ -74,7 +74,7 @@ chart as (
         min(chart_rank)                                                    as best_chart_rank
     from {{ ref('fct_chart_appearance') }}
     where is_seed_artist
-    group by channel_id
+    group by artist_channel_id
 )
 
 select
@@ -87,6 +87,10 @@ select
     r.shorts,
     r.total_views,
     r.total_likes,
+    a.channel_view_count                                      as channel_reported_views,
+    -- Tracked video views / YouTube's channel total. Below 1 is normal (deleted and private
+    -- videos still count toward the channel total); far below 1 means videos are missing.
+    round(r.total_views::numeric / nullif(a.channel_view_count, 0), 2) as view_coverage,
     round(r.median_views_per_video::numeric)                  as median_views_per_video,
     round(r.median_views_per_long_form_video::numeric)        as median_views_per_long_form_video,
     t.top_video_id,

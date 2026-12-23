@@ -58,6 +58,10 @@ def extract_artist_uploads(
             }
         )
 
+        # An official artist channel's uploads playlist also contains videos owned by
+        # channels merged into it (typically the artist's VEVO channel). Those videos'
+        # snippet.channelId is the VEVO channel, so record which seed channel we found
+        # them under: that, not the owning channel, says which artist they belong to.
         uploads_playlist = channel["contentDetails"]["relatedPlaylists"]["uploads"]
         video_ids = list(dict.fromkeys(client.iter_playlist_video_ids(uploads_playlist)))
         videos = client.get_videos(video_ids)
@@ -66,6 +70,7 @@ def extract_artist_uploads(
             videos_by_id[video["id"]] = {
                 "video_id": video["id"],
                 "source": SOURCE_ARTIST_UPLOADS,
+                "seed_channel_id": channel["id"],
                 "extracted_at": extracted_at,
                 "payload": video,
             }

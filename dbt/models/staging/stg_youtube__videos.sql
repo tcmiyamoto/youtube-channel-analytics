@@ -9,6 +9,8 @@ ranked as (
         *,
         bool_or(source = 'artist_uploads') over same_video_day as in_artist_uploads,
         bool_or(source = 'music_chart') over same_video_day    as in_music_chart,
+        -- Only artist_uploads rows carry it, and the chart row may be the one kept below.
+        max(seed_channel_id) over same_video_day               as seed_channel_id_any,
         row_number() over (
             partition by video_id, snapshot_date
             order by extracted_at desc, source
@@ -22,6 +24,7 @@ parsed as (
         snapshot_date,
         video_id,
         payload -> 'snippet' ->> 'channelId'                                   as channel_id,
+        seed_channel_id_any                                                    as seed_channel_id,
         payload -> 'snippet' ->> 'channelTitle'                                as channel_title,
         payload -> 'snippet' ->> 'title'                                       as title,
         (payload -> 'snippet' ->> 'publishedAt')::timestamptz                  as published_at,
