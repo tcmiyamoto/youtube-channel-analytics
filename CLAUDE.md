@@ -38,7 +38,7 @@ Pin versions in requirements files.
 ### Channel seed
 - `dbt/seeds/channels.csv` with columns: `rank, channel_id, channel_name, channel_type, primary_language, country`
 - Source: Wikipedia "List of most-subscribed YouTube channels" (snapshot taken December 2026). Take the top 50 after removing **TV networks and news channels** (e.g. SET India, Sony SAB, Zee TV, Colors TV, Aaj Tak, ARY Digital, HAR PAL GEO, WWE), and backfill from the rest of the list until there are 50.
-- `channel_type` is hand-tagged, because the API has no clean category for a channel. Accepted values: `creator, kids, music_label, music_artist, sports, how_to, film_clips, faith, gaming`. Adjust the list once, in the seed and in the accepted_values test together.
+- `channel_type` is hand-tagged, because the API has no clean category for a channel. Accepted values: `creator, kids, music_label, music_artist, sports, how_to, film, faith, gaming`. Adjust the list once, in the seed and in the accepted_values test together.
 - Look channels up by **channel ID**, not handle. IDs are stable, and one `channels.list` call takes 50 of them.
 
 ### Flow
@@ -74,7 +74,7 @@ Medallion layers in Postgres:
 - `bronze.raw_channels(snapshot_date, channel_id, extracted_at, run_id, payload jsonb)`, unique on (snapshot_date, channel_id). Written by the backfill and by each weekly refresh.
 - `bronze.raw_videos(backfill_id, video_id, seed_channel_id, extracted_at, run_id, payload jsonb)`, unique on (backfill_id, video_id)
 - `bronze.backfill_progress` (above), the only bronze table that is updated in place, because it holds pipeline state, not source data
-- `bronze.extract_runs`: audit row per run (units used, rows loaded, stop reason)
+- `bronze.backfill_runs`: audit row per run (units used, pages, videos inserted, stop reason)
 - Load in bulk (`execute_values` or `COPY`), not row by row. Raw JSON lands in `data/landing/` as JSONL first, then gets loaded.
 
 **Silver (dbt staging + intermediate):**
@@ -135,7 +135,7 @@ Work one phase at a time. At the end of each phase: run it, show Tyler the resul
 ## Decisions (2026-12-22)
 
 - **Shorts threshold:** 180s, set by a dbt var (`shorts_max_seconds`), because Shorts can be up to 3 minutes since October 2024. The Shorts mart breaks out 61–180s so the effect of the choice is visible.
-- **Movieclips:** kept, tagged `film_clips`. It is on the list after exclusions; its 20k cap shows in the coverage column.
+- **Movieclips:** kept, tagged `film` (with Goldmines and YRF). It is on the list after exclusions; its 20k cap shows in the coverage column.
 - **Weekly refresh:** build it. It costs 1 unit a week and gives `fct_channel_snapshot` real incremental history.
 - **Repo name:** still `youtube-music-pipeline`; a rename is pending Tyler's confirmation.
 

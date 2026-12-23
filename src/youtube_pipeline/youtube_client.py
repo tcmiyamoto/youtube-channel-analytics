@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
 
 import requests
 
@@ -22,6 +23,18 @@ RATE_LIMIT_REASONS = {"rateLimitExceeded", "userRateLimitExceeded"}
 # 403 reasons that mean the daily quota is gone. It resets at midnight Pacific,
 # so retrying within the run only wastes time: fail fast with a clear message.
 DAILY_QUOTA_REASONS = {"quotaExceeded", "dailyLimitExceeded"}
+
+
+# A call costs 1 unit whatever parts it asks for, so ask for everything useful.
+CHANNEL_PARTS = "snippet,statistics,contentDetails,topicDetails,brandingSettings,status"
+VIDEO_PARTS = "snippet,contentDetails,statistics,topicDetails,status,liveStreamingDetails"
+
+
+@dataclass(frozen=True)
+class PlaylistPage:
+    video_ids: list[str]
+    next_page_token: str | None  # None on the last page
+    total_results: int | None
 
 
 class YouTubeAPIError(Exception):
@@ -78,6 +91,10 @@ class YouTubeClient:
             )
         self.units_used += 1  # YouTube charges for failed calls too.
 
+    @property
+    def units_remaining(self) -> int:
+        return self.quota_cap - self.units_used
+
     def get(self, endpoint: str, params: dict) -> dict:
         """GET an endpoint, retrying 5xx, 429 and rate limits with exponential backoff.
 
@@ -127,65 +144,39 @@ class YouTubeClient:
 
     # ---- endpoints -------------------------------------------------------
 
-    def get_channel_by_handle(self, handle: str) -> dict | None:
-        """channels.list for one handle, e.g. '@TaylorSwift'. None if not found."""
-        data = self.get(
-            "channels",
-            {"part": "snippet,statistics,contentDetails,topicDetails", "forHandle": handle},
-        )
-        items = data.get("items") or []
-        return items[0] if items else None
+    def get_channels(self, channel_ids: Iterable[str]) -> list[dict]:
+        """channels.list by ID, 50 per call (1 unit for all 50 seed channels)."""
+        channels: list[dict] = []
+        for batch in chunked(channel_ids, MAX_IDS_PER_CALL):
+            data = self.get(
+                "channels",
+                {"part": CHANNEL_PARTS, "id": ",".join(batch), "maxResults": MAX_IDS_PER_CALL},
+            )
+            channels.extend(data.get("items", []))
+        return channels
 
-    def iter_playlist_video_ids(self, playlist_id: str) -> Iterator[str]:
-        """Page through playlistItems.list, yielding every video ID in the playlist."""
-        page_token = None
-        while True:
-            params = {
-                "part": "contentDetails",
-                "playlistId": playlist_id,
-                "maxResults": MAX_IDS_PER_CALL,
-            }
-            if page_token:
-                params["pageToken"] = page_token
-            data = self.get("playlistItems", params)
-            for item in data.get("items", []):
-                yield item["contentDetails"]["videoId"]
-            page_token = data.get("nextPageToken")
-            if not page_token:
-                return
+    def get_playlist_page(self, playlist_id: str, page_token: str | None = None) -> PlaylistPage:
+        """One page (up to 50 items) of playlistItems.list.
+
+        Returning a single page, rather than looping, lets the caller save the next
+        page token after each page: that is what makes the backfill resumable.
+        """
+        params = {"part": "contentDetails", "playlistId": playlist_id, "maxResults": MAX_IDS_PER_CALL}
+        if page_token:
+            params["pageToken"] = page_token
+        data = self.get("playlistItems", params)
+        return PlaylistPage(
+            video_ids=[item["contentDetails"]["videoId"] for item in data.get("items", [])],
+            next_page_token=data.get("nextPageToken"),
+            total_results=data.get("pageInfo", {}).get("totalResults"),
+        )
 
     def get_videos(self, video_ids: Iterable[str]) -> list[dict]:
         """videos.list in batches of 50. Private or deleted videos are simply absent."""
         videos: list[dict] = []
         for batch in chunked(video_ids, MAX_IDS_PER_CALL):
-            data = self.get(
-                "videos",
-                {"part": "snippet,contentDetails,statistics,topicDetails", "id": ",".join(batch)},
-            )
+            data = self.get("videos", {"part": VIDEO_PARTS, "id": ",".join(batch)})
             videos.extend(data.get("items", []))
-        return videos
-
-    def get_most_popular(
-        self, *, category_id: str, region_code: str, max_pages: int = 4
-    ) -> list[dict]:
-        """videos.list chart=mostPopular, in chart order (list position = rank - 1)."""
-        videos: list[dict] = []
-        page_token = None
-        for _ in range(max_pages):
-            params = {
-                "part": "snippet,contentDetails,statistics,topicDetails",
-                "chart": "mostPopular",
-                "videoCategoryId": category_id,
-                "regionCode": region_code,
-                "maxResults": MAX_IDS_PER_CALL,
-            }
-            if page_token:
-                params["pageToken"] = page_token
-            data = self.get("videos", params)
-            videos.extend(data.get("items", []))
-            page_token = data.get("nextPageToken")
-            if not page_token:
-                break
         return videos
 
 

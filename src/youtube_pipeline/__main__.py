@@ -1,9 +1,9 @@
-"""Command line entry point for running the pipeline steps outside Airflow.
+"""Command line entry point for running the pipeline outside Airflow.
 
-    python -m youtube_pipeline run                     # extract both sources, then load
-    python -m youtube_pipeline extract-artists         # one step at a time
-    python -m youtube_pipeline extract-chart
-    python -m youtube_pipeline load --snapshot-date 2026-12-22
+    python -m youtube_pipeline backfill                  # snapshot channels, then resume the backfill
+    python -m youtube_pipeline backfill --budget 100     # smaller quota budget for this run
+    python -m youtube_pipeline backfill --max-pages 5    # stop after 5 pages (for testing)
+    python -m youtube_pipeline status                    # per-channel progress and coverage
 """
 
 from __future__ import annotations
@@ -11,78 +11,102 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
 import psycopg2
 
-from youtube_pipeline.bronze import load_snapshot
-from youtube_pipeline.config import load_settings
-from youtube_pipeline.extract import extract_artist_uploads, extract_music_chart
+from youtube_pipeline import backfill, bronze
+from youtube_pipeline.config import Settings, load_settings
 from youtube_pipeline.landing import prune
-from youtube_pipeline.seeds import read_artists
+from youtube_pipeline.seeds import read_channels
 from youtube_pipeline.youtube_client import YouTubeAPIError, YouTubeClient
 
 PIPELINE_TZ = ZoneInfo("America/Los_Angeles")
 log = logging.getLogger("youtube_pipeline")
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="youtube_pipeline")
-    parser.add_argument("command", choices=["run", "extract-artists", "extract-chart", "load"])
-    parser.add_argument(
-        "--snapshot-date",
-        type=date.fromisoformat,
-        default=datetime.now(PIPELINE_TZ).date(),
-        help="YYYY-MM-DD; defaults to today in America/Los_Angeles",
-    )
-    parser.add_argument("--run-id", default=None, help="defaults to manual__<timestamp>")
-    args = parser.parse_args(argv)
-
-    logging.basicConfig(
-        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
-    )
-    settings = load_settings()
+def cmd_backfill(settings: Settings, args: argparse.Namespace) -> int:
+    budget = args.budget or settings.quota_cap_per_run
     run_id = args.run_id or f"manual__{datetime.now(PIPELINE_TZ).isoformat(timespec='seconds')}"
-    log.info("command=%s snapshot_date=%s run_id=%s", args.command, args.snapshot_date, run_id)
+    snapshot_date: date = args.snapshot_date
+    client = YouTubeClient(settings.youtube_api_key, budget)
+    started_at = datetime.now(timezone.utc)
+    log.info("backfill_id=%s run_id=%s budget=%d units", settings.backfill_id, run_id, budget)
 
+    conn = psycopg2.connect(**settings.warehouse_connect_kwargs())
+    result = backfill.BackfillResult(stop_reason="error")
     try:
-        if args.command in ("run", "extract-artists"):
-            client = YouTubeClient(settings.youtube_api_key, settings.quota_cap_per_run)
-            extract_artist_uploads(
-                client,
-                read_artists(settings.seeds_path),
-                data_dir=settings.data_dir,
-                snapshot_date=args.snapshot_date,
-                run_id=run_id,
-            )
-        if args.command in ("run", "extract-chart"):
-            client = YouTubeClient(settings.youtube_api_key, settings.quota_cap_per_run)
-            extract_music_chart(
-                client,
-                data_dir=settings.data_dir,
-                snapshot_date=args.snapshot_date,
-                run_id=run_id,
-                region_codes=settings.chart_regions,
-            )
-        if args.command in ("run", "load"):
-            conn = psycopg2.connect(**settings.warehouse_connect_kwargs())
-            try:
-                load_snapshot(conn, data_dir=settings.data_dir, snapshot_date=args.snapshot_date)
-            finally:
-                conn.close()
-            # Only after a successful load: old landing files are no longer needed.
-            removed = prune(
-                settings.data_dir,
-                today=args.snapshot_date,
-                keep_days=settings.landing_retention_days,
-            )
-            if removed:
-                log.info("Pruned landing folders: %s", ", ".join(d.isoformat() for d in removed))
+        bronze.ensure_bronze_tables(conn)
+        backfill.snapshot_channels(
+            conn, client, read_channels(settings.seeds_path),
+            backfill_id=settings.backfill_id, data_dir=settings.data_dir,
+            snapshot_date=snapshot_date, run_id=run_id,
+        )
+        result = backfill.run_backfill(
+            conn, client, backfill_id=settings.backfill_id, data_dir=settings.data_dir,
+            run_id=run_id, max_pages=args.max_pages,
+        )
     except YouTubeAPIError as exc:
         log.error("YouTube API failure: %s", exc)
-        return 1
+    finally:
+        # Record every run that got as far as connecting, including failed ones.
+        if not conn.closed:
+            conn.rollback()  # clear any half-done transaction before writing the audit row
+            bronze.record_run(
+                conn, run_id=run_id, backfill_id=settings.backfill_id, started_at=started_at,
+                finished_at=datetime.now(timezone.utc), quota_cap=budget,
+                quota_units=client.units_used, pages=result.pages,
+                videos_inserted=result.videos_inserted, stop_reason=result.stop_reason,
+            )
+            conn.close()
+
+    log.info(
+        "Run finished: stop_reason=%s pages=%d new_videos=%d quota_units=%d/%d",
+        result.stop_reason, result.pages, result.videos_inserted, client.units_used, budget,
+    )
+    prune(settings.data_dir, today=snapshot_date, keep_days=settings.landing_retention_days)
+    # Running out of budget is the plan, not a failure: the next run resumes.
+    return 1 if result.stop_reason == "error" else 0
+
+
+def cmd_status(settings: Settings, args: argparse.Namespace) -> int:
+    conn = psycopg2.connect(**settings.warehouse_connect_kwargs())
+    try:
+        rows = bronze.progress_report(conn, backfill_id=settings.backfill_id)
+    finally:
+        conn.close()
+    header = f"{'#':>3}  {'channel':<30} {'status':<11} {'pages':>5} {'stored':>7} {'reported':>8} {'coverage':>8}"
+    print(header)
+    print("-" * len(header))
+    for r in rows:
+        coverage = f"{r['coverage']:.1%}" if r["coverage"] is not None else ""
+        print(
+            f"{r['seed_rank']:>3}  {(r['title'] or '')[:30]:<30} {r['status']:<11} {r['pages_done']:>5} "
+            f"{r['videos_stored']:>7} {r['reported_videos'] or 0:>8} {coverage:>8}"
+        )
+    done = sum(r["status"] == "done" for r in rows)
+    stored = sum(r["videos_stored"] for r in rows)
+    print(f"\n{done}/{len(rows)} channels done, {stored:,} videos stored (backfill_id={settings.backfill_id})")
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="youtube_pipeline")
+    parser.add_argument("command", choices=["backfill", "status"])
+    parser.add_argument(
+        "--snapshot-date", type=date.fromisoformat, default=datetime.now(PIPELINE_TZ).date(),
+        help="date for the channel snapshot, YYYY-MM-DD; defaults to today in America/Los_Angeles",
+    )
+    parser.add_argument("--run-id", default=None, help="defaults to manual__<timestamp>")
+    parser.add_argument("--budget", type=int, default=None, help="quota units for this run")
+    parser.add_argument("--max-pages", type=int, default=None, help="stop after this many pages")
+    args = parser.parse_args(argv)
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    settings = load_settings()
+    commands = {"backfill": cmd_backfill, "status": cmd_status}
+    return commands[args.command](settings, args)
 
 
 if __name__ == "__main__":

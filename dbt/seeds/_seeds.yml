@@ -1,6 +1,22 @@
 version: 2
 
 seeds:
+  - name: channels
+    description: >
+      The 50 most-subscribed YouTube channels (Wikipedia list, December 2026) after removing
+      TV networks and news. channel_type, primary_language and country are hand-tagged.
+    columns:
+      - name: channel_id
+        data_tests: [unique, not_null]
+      - name: rank
+        data_tests: [unique, not_null]
+      - name: channel_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["creator", "kids", "music_label", "music_artist", "sports", "how_to", "film", "faith", "gaming"]
+
   - name: artists
     description: Hand-curated seed artists with a hand-tagged primary genre.
     columns:

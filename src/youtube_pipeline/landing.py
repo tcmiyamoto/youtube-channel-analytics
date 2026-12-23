@@ -1,13 +1,14 @@
-"""Local landing zone: extract tasks write JSON-lines files here, the load task reads them.
+"""Local landing zone: raw API responses are written here as JSON-lines, then loaded.
 
-Layout (one folder per snapshot date, one subfolder per source):
+Layout:
 
-    data/landing/snapshot_date=2026-12-22/
-        artist_uploads/  channels.jsonl  videos.jsonl  _manifest.json
-        music_chart/     videos.jsonl    chart_entries.jsonl  _manifest.json
+    data/landing/
+        snapshot_date=2026-12-22/channels/     channels.jsonl  _manifest.json
+        backfill/backfill_id=2026-12/channel_id=UC.../page_00001.jsonl ...
 
-A rerun for the same date overwrites that date's files, so landing is idempotent too.
-The manifest is written last: its presence means the extract finished.
+Files are written atomically (temp file + rename), and a redo overwrites the same file
+name, so landing is idempotent too. Bronze is the record; landing is the hand-off and
+lets a page be reloaded without calling the API again.
 """
 
 from __future__ import annotations
@@ -23,6 +24,13 @@ MANIFEST = "_manifest.json"
 
 def source_dir(data_dir: Path, snapshot_date: date, source: str) -> Path:
     return data_dir / "landing" / f"snapshot_date={snapshot_date.isoformat()}" / source
+
+
+def backfill_page_path(data_dir: Path, backfill_id: str, channel_id: str, page_number: int) -> Path:
+    return (
+        data_dir / "landing" / "backfill" / f"backfill_id={backfill_id}"
+        / f"channel_id={channel_id}" / f"page_{page_number:05d}.jsonl"
+    )
 
 
 def write_jsonl(path: Path, records: Iterable[dict]) -> int:

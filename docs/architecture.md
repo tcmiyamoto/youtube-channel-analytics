@@ -52,8 +52,8 @@ received, so any parsing mistake in dbt can be fixed and rebuilt without calling
 again. Silver does typing and cleanup once; gold is shaped for the questions.
 
 **Raw payloads in `jsonb`, not parsed columns.** The API returns about 60 fields per video
-and the useful ones aren't all known up front. Storing the whole payload costs about 4 KB a
-video (~1.2 GB for the full backfill) and means a new question never requires a re-pull.
+and the useful ones aren't all known up front. Storing the whole payload costs about 2.3 KB a
+video after Postgres compression (~650 MB for the full backfill) and means a new question never requires a re-pull.
 
 **A landing zone of files between the API and the database.** Each page is written to a
 JSON-lines file before it's loaded. If a load fails, or the bronze schema changes, a page
