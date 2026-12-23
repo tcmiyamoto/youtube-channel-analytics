@@ -1,0 +1,19 @@
+# Soda Core data sources. Credentials come from environment variables (set from .env
+# by docker compose), never this file. One data source per schema checked.
+data_source warehouse_bronze:
+  type: postgres
+  host: ${WAREHOUSE_HOST}
+  port: ${WAREHOUSE_PORT}
+  username: ${WAREHOUSE_USER}
+  password: ${WAREHOUSE_PASSWORD}
+  database: ${WAREHOUSE_DB}
+  schema: bronze
+
+data_source warehouse_gold:
+  type: postgres
+  host: ${WAREHOUSE_HOST}
+  port: ${WAREHOUSE_PORT}
+  username: ${WAREHOUSE_USER}
+  password: ${WAREHOUSE_PASSWORD}
+  database: ${WAREHOUSE_DB}
+  schema: gold

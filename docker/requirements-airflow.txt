@@ -1,2 +1,5 @@
 # Extra packages installed into the Airflow image (see docker/Dockerfile).
-# Pin versions. Phase 3 adds the extraction dependencies here.
+# Dependencies of src/youtube_pipeline, which DAG tasks import directly.
+requests==2.34.2
+python-dotenv==1.2.4
+psycopg2-binary==2.9.13

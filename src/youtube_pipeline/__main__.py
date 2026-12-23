@@ -3,6 +3,7 @@
     python -m youtube_pipeline backfill                  # snapshot channels, then resume the backfill
     python -m youtube_pipeline backfill --budget 100     # smaller quota budget for this run
     python -m youtube_pipeline backfill --max-pages 5    # stop after 5 pages (for testing)
+    python -m youtube_pipeline refresh-channels          # channel stats snapshot only (1 unit)
     python -m youtube_pipeline status                    # per-channel progress and coverage
 """
 
@@ -70,6 +71,27 @@ def cmd_backfill(settings: Settings, args: argparse.Namespace) -> int:
     return 1 if result.stop_reason == "error" else 0
 
 
+def cmd_refresh_channels(settings: Settings, args: argparse.Namespace) -> int:
+    """Weekly refresh: one channels.list call snapshots all 50 channels' stats."""
+    run_id = args.run_id or f"manual__{datetime.now(PIPELINE_TZ).isoformat(timespec='seconds')}"
+    client = YouTubeClient(settings.youtube_api_key, args.budget or 5)
+    conn = psycopg2.connect(**settings.warehouse_connect_kwargs())
+    try:
+        bronze.ensure_bronze_tables(conn)
+        backfill.snapshot_channels(
+            conn, client, read_channels(settings.seeds_path),
+            backfill_id=settings.backfill_id, data_dir=settings.data_dir,
+            snapshot_date=args.snapshot_date, run_id=run_id,
+        )
+    except YouTubeAPIError as exc:
+        log.error("YouTube API failure: %s", exc)
+        return 1
+    finally:
+        conn.close()
+    log.info("Channel refresh done: %d quota units", client.units_used)
+    return 0
+
+
 def cmd_status(settings: Settings, args: argparse.Namespace) -> int:
     conn = psycopg2.connect(**settings.warehouse_connect_kwargs())
     try:
@@ -93,7 +115,7 @@ def cmd_status(settings: Settings, args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="youtube_pipeline")
-    parser.add_argument("command", choices=["backfill", "status"])
+    parser.add_argument("command", choices=["backfill", "refresh-channels", "status"])
     parser.add_argument(
         "--snapshot-date", type=date.fromisoformat, default=datetime.now(PIPELINE_TZ).date(),
         help="date for the channel snapshot, YYYY-MM-DD; defaults to today in America/Los_Angeles",
@@ -105,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = load_settings()
-    commands = {"backfill": cmd_backfill, "status": cmd_status}
+    commands = {"backfill": cmd_backfill, "refresh-channels": cmd_refresh_channels, "status": cmd_status}
     return commands[args.command](settings, args)
 
 

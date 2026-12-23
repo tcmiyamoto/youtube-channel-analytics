@@ -1,0 +1,32 @@
+# Gate 1: bronze, after extract and load, before dbt.
+# A failure here stops the run before bad raw data reaches silver and gold.
+# EXPECTED_CHANNELS is passed in by the DAG (-v EXPECTED_CHANNELS=50).
+
+checks for raw_videos:
+  - row_count > 0
+  - missing_count(video_id) = 0
+  - missing_count(seed_channel_id) = 0
+  - duplicate_count(backfill_id, video_id) = 0:
+      name: No video stored twice in one backfill
+
+checks for raw_channels:
+  - channels_in_latest_snapshot = ${EXPECTED_CHANNELS}:
+      name: Latest channel snapshot has every seed channel
+      channels_in_latest_snapshot query: |
+        select count(*) from bronze.raw_channels
+        where snapshot_date = (select max(snapshot_date) from bronze.raw_channels)
+
+checks for backfill_progress:
+  - row_count = ${EXPECTED_CHANNELS}:
+      name: Every seed channel is registered for the backfill
+  - channels_where_checkpoint_disagrees = 0:
+      name: Checkpoint counters match the rows actually stored
+      channels_where_checkpoint_disagrees query: |
+        select count(*)
+        from bronze.backfill_progress p
+        left join (
+            select backfill_id, seed_channel_id, count(*) as stored
+            from bronze.raw_videos
+            group by 1, 2
+        ) v on v.backfill_id = p.backfill_id and v.seed_channel_id = p.channel_id
+        where coalesce(v.stored, 0) <> p.videos_inserted

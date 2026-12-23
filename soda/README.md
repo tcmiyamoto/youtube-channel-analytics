@@ -1,3 +1,4 @@
 # soda/
 
-Soda Core configuration and data quality checks for bronze and gold. (Phase 5)
+Soda Core configuration (`configuration.yml`) and data quality checks (`checks/bronze.yml`, `checks/gold.yml`).
+The Airflow DAGs run them as gates; see docs/runbook.md.

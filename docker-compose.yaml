@@ -21,7 +21,7 @@ x-airflow-common: &airflow-common
   build:
     context: .
     dockerfile: docker/Dockerfile
-  image: youtube-music-pipeline/airflow:3.4.1
+  image: youtube-channel-analytics/airflow:3.4.1
   env_file:
     - .env
   environment: &airflow-common-env
@@ -41,10 +41,21 @@ x-airflow-common: &airflow-common
     AIRFLOW_CONN_WAREHOUSE: postgresql://${WAREHOUSE_USER}:${WAREHOUSE_PASSWORD}@warehouse:5432/${WAREHOUSE_DB}
     # Make src/youtube_pipeline importable from DAGs.
     PYTHONPATH: /opt/airflow/src
+    # Pipeline settings that differ inside Docker (everything else comes from .env).
+    WAREHOUSE_HOST: warehouse
+    WAREHOUSE_PORT: "5432"
+    PIPELINE_DATA_DIR: /opt/airflow/data
+    CHANNEL_SEEDS_PATH: /opt/airflow/dbt/seeds/channels.csv
+    # Keep dbt's build artifacts inside the container, so they don't clash with a local run.
+    DBT_TARGET_PATH: /tmp/dbt/target
+    DBT_LOG_PATH: /tmp/dbt/logs
   volumes:
     - ./dags:/opt/airflow/dags
     - ./logs:/opt/airflow/logs
     - ./src:/opt/airflow/src
+    - ./dbt:/opt/airflow/dbt
+    - ./soda:/opt/airflow/soda
+    - ./data:/opt/airflow/data
   user: "${AIRFLOW_UID:-50000}:0"
   depends_on: &airflow-common-depends-on
     airflow-db:

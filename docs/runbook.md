@@ -36,6 +36,30 @@ at full budget, and the machine has to stay awake for it (the screen can turn of
 If quota was already used earlier the same day, lower `--budget` to what's left. If you
 guess too high, nothing breaks: the run stops cleanly when YouTube says the quota is gone.
 
+## Running in Airflow
+
+Two DAGs, both created paused (unpause them in the UI at http://localhost:8080):
+
+| DAG | Schedule | Steps |
+|---|---|---|
+| `youtube_backfill` | Daily 00:30 Pacific (just after the quota resets) | `extract_and_load_batch` → `soda_check_bronze` → `dbt_build` → `soda_check_gold` |
+| `youtube_channel_refresh` | Mondays 06:00 Pacific | `refresh_channels` (1 unit) → same three steps |
+
+Both take parameters when triggered by hand (Trigger DAG → configuration):
+`budget` (backfill only) caps quota units for that run, and `expected_channels` sets what
+the quality checks expect (normally 50).
+
+The Soda gates halt the run: if `soda_check_bronze` fails, `dbt_build` never runs, so bad
+raw data never reaches gold. Soda warnings are allowed through; failures are not. Check
+definitions are in `soda/checks/`.
+
+Run the same steps by hand inside the container:
+
+```bash
+docker compose exec airflow-scheduler bash -c 'cd /opt/airflow/soda && /home/airflow/soda-venv/bin/soda scan -d warehouse_gold -c configuration.yml -v EXPECTED_CHANNELS=50 checks/gold.yml'
+docker compose exec airflow-scheduler /home/airflow/dbt-venv/bin/dbt build --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt
+```
+
 ## Checking progress
 
 ```bash
@@ -68,6 +92,7 @@ UI, and in `logs/` on disk.
 | Situation | What to do |
 |---|---|
 | Run stopped with `budget` or `youtube_daily_quota` | Nothing. Run again after midnight Pacific. |
+| A Soda gate failed in Airflow | Open the task log: each failing check is listed by name with its measured value. Fix the data or the check, then clear the task to rerun from there. |
 | Run was killed, or the laptop slept | Run again. It redoes the one page that was in flight. |
 | Run stopped with `error` | Read the log line starting `YouTube API failure:`. 400 or 403 errors that aren't quota usually mean a bad key or a channel ID that no longer exists. Then rerun. |
 | "API key is empty" | `YOUTUBE_API_KEY` is missing from `.env`. |

@@ -1,0 +1,28 @@
+# Gate 2: gold, after dbt build. A failure here marks the run failed, so nobody reads
+# the marts as good. dbt tests check model logic; these check the published result.
+
+checks for dim_channel:
+  - row_count = ${EXPECTED_CHANNELS}
+  - duplicate_count(channel_id) = 0
+  - missing_count(channel_type) = 0
+  - missing_count(subscriber_count) = 0
+
+checks for dim_video:
+  - duplicate_count(video_id) = 0
+  - row_count same as fct_video:
+      name: Every video has both its attributes and its measures
+
+checks for fct_video:
+  - row_count > 0
+  - invalid_count(view_count) = 0:
+      valid min: 0
+  - missing_percent(view_count) < 1:
+      name: Hidden view counts stay rare
+
+checks for fct_channel_snapshot:
+  - freshness(extracted_at) < 8d:
+      name: Channel stats refreshed within the last week
+
+checks for mart_channel_overview:
+  - row_count = ${EXPECTED_CHANNELS}
+  - missing_count(channel_type) = 0
