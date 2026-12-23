@@ -10,6 +10,9 @@ from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
+# Music chart countries, all verified to return a chart (2026-12-22). 1 quota unit each per day.
+DEFAULT_CHART_REGIONS = "US,GB,MX,BR,KR,JP,IN,NG,DE,FR"
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -17,6 +20,7 @@ class Settings:
     youtube_api_key: str = field(repr=False)
     quota_cap_per_run: int
     landing_retention_days: int
+    chart_regions: list[str]
     data_dir: Path
     seeds_path: Path
     warehouse_host: str
@@ -46,6 +50,11 @@ def load_settings() -> Settings:
         youtube_api_key=os.environ.get("YOUTUBE_API_KEY", "").strip(),
         quota_cap_per_run=int(os.environ.get("YOUTUBE_QUOTA_CAP_PER_RUN", "2000")),
         landing_retention_days=int(os.environ.get("LANDING_RETENTION_DAYS", "7")),
+        chart_regions=[
+            r.strip().upper()
+            for r in os.environ.get("CHART_REGIONS", DEFAULT_CHART_REGIONS).split(",")
+            if r.strip()
+        ],
         data_dir=Path(os.environ.get("PIPELINE_DATA_DIR", PROJECT_ROOT / "data")),
         seeds_path=Path(
             os.environ.get("ARTIST_SEEDS_PATH", PROJECT_ROOT / "dbt" / "seeds" / "artists.csv")

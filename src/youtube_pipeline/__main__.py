@@ -59,7 +59,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command in ("run", "extract-chart"):
             client = YouTubeClient(settings.youtube_api_key, settings.quota_cap_per_run)
             extract_music_chart(
-                client, data_dir=settings.data_dir, snapshot_date=args.snapshot_date, run_id=run_id
+                client,
+                data_dir=settings.data_dir,
+                snapshot_date=args.snapshot_date,
+                run_id=run_id,
+                region_codes=settings.chart_regions,
             )
         if args.command in ("run", "load"):
             conn = psycopg2.connect(**settings.warehouse_connect_kwargs())

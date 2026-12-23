@@ -102,36 +102,42 @@ def extract_music_chart(
     data_dir: Path,
     snapshot_date: date,
     run_id: str,
-    region_code: str = "US",
+    region_codes: list[str],
     max_pages: int = 4,
 ) -> dict:
-    """Daily Music chart: mostPopular in category 10. Rank is the position in the response."""
+    """Daily Music chart (mostPopular, category 10) for each region.
+
+    Rank is the position in that region's response. A video charting in several
+    regions gets one chart entry per region but is stored once in videos.jsonl.
+    """
     out = landing.source_dir(data_dir, snapshot_date, SOURCE_MUSIC_CHART)
     landing.clear(out)
     started_at = _utc_now()
 
-    chart = client.get_most_popular(
-        category_id=MUSIC_CATEGORY_ID, region_code=region_code, max_pages=max_pages
-    )
-    extracted_at = _utc_now()
-    videos = [
-        {
-            "video_id": v["id"],
-            "source": SOURCE_MUSIC_CHART,
-            "extracted_at": extracted_at,
-            "payload": v,
-        }
-        for v in chart
-    ]
-    entries = [
-        {
-            "region_code": region_code,
-            "rank": rank,
-            "video_id": v["id"],
-            "extracted_at": extracted_at,
-        }
-        for rank, v in enumerate(chart, start=1)
-    ]
+    videos_by_id: dict[str, dict] = {}
+    entries: list[dict] = []
+    for region_code in region_codes:
+        chart = client.get_most_popular(
+            category_id=MUSIC_CATEGORY_ID, region_code=region_code, max_pages=max_pages
+        )
+        extracted_at = _utc_now()
+        for rank, video in enumerate(chart, start=1):
+            entries.append(
+                {
+                    "region_code": region_code,
+                    "rank": rank,
+                    "video_id": video["id"],
+                    "extracted_at": extracted_at,
+                }
+            )
+            videos_by_id[video["id"]] = {
+                "video_id": video["id"],
+                "source": SOURCE_MUSIC_CHART,
+                "extracted_at": extracted_at,
+                "payload": video,
+            }
+        log.info("chart %s: %d entries", region_code, len(chart))
+    videos = list(videos_by_id.values())
 
     landing.write_jsonl(out / "videos.jsonl", videos)
     landing.write_jsonl(out / "chart_entries.jsonl", entries)
@@ -145,8 +151,12 @@ def extract_music_chart(
         "channels": 0,
         "videos": len(videos),
         "chart_entries": len(entries),
+        "regions": region_codes,
         "missing_handles": [],
     }
     landing.write_manifest(out, manifest)
-    log.info("music_chart done: %d entries, %d quota units", len(entries), client.units_used)
+    log.info(
+        "music_chart done: %d regions, %d entries, %d distinct videos, %d quota units",
+        len(region_codes), len(entries), len(videos), client.units_used,
+    )
     return manifest

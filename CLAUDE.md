@@ -38,9 +38,10 @@ Pin versions in requirements files. Prefer a recent stable Airflow 2.x or 3.x; p
 - Flow: `channels.list` (forHandle, parts: snippet, statistics, contentDetails, topicDetails) to get the uploads playlist, then `playlistItems.list` to page through video IDs, then `videos.list` in batches of 50 (parts: snippet, contentDetails, statistics, topicDetails).
 
 ### 2. Daily Music chart
-- `videos.list?chart=mostPopular&videoCategoryId=10&regionCode=US&maxResults=50` (page to 200 if available)
-- Store rank (position in response) and snapshot date.
-- **Verify first (Phase 1):** YouTube retired its Trending page in July 2025. Confirm this endpoint still returns Music results. If it returns nothing or junk, tell Tyler and propose an alternative before building on it.
+- `videos.list?chart=mostPopular&videoCategoryId=10&regionCode=<region>&maxResults=50` (page to 200 if available)
+- Regions (decided 2026-12-22): US, GB, MX, BR, KR, JP, IN, NG, DE, FR, configurable via `CHART_REGIONS`. 1 unit per region per day.
+- Store rank (position in that region's response), region code, and snapshot date.
+- **Verified (Phase 1):** the endpoint still returns Music results after the July 2025 Trending page retirement, but only 30 videos per region (no second page).
 
 ### Quota rules
 - Daily quota is 10,000 units. channels.list, playlistItems.list, and videos.list cost 1 unit per call. `search.list` costs 100: never use it.
