@@ -51,7 +51,7 @@ DDL: [src/youtube_pipeline/sql/bronze_tables.sql](../src/youtube_pipeline/sql/br
 received, so any parsing mistake in dbt can be fixed and rebuilt without calling the API
 again. Silver does typing and cleanup once; gold is shaped for the questions.
 
-**Raw payloads in `jsonb`, not parsed columns.** The API returns about 60 fields per video
+**Raw payloads in `jsonb`, not parsed columns.** The API returns about 50 fields per video
 and the useful ones aren't all known up front. Storing the whole payload costs about 2.3 KB a
 video after Postgres compression (~650 MB for the full backfill) and means a new question never requires a re-pull.
 

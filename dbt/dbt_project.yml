@@ -1,6 +1,6 @@
-name: youtube_music
+name: youtube_channels
 version: "1.0.0"
-profile: youtube_music
+profile: youtube_channels
 
 model-paths: ["models"]
 seed-paths: ["seeds"]
@@ -9,15 +9,18 @@ macro-paths: ["macros"]
 clean-targets: ["target", "dbt_packages"]
 
 vars:
-  # CLAUDE.md defines Shorts as <= 60s. (YouTube has allowed Shorts up to 3 minutes since
-  # Oct 2024, so duration alone can't identify every Short; this is a documented proxy.)
-  shorts_max_seconds: 60
-  # Incremental facts reprocess this many recent days, so a same-day rerun or a late
-  # reload is picked up without a full refresh.
-  incremental_lookback_days: 3
+  # Shorts can be up to 3 minutes since October 2024, and the API has no Shorts flag,
+  # so duration is the proxy. Marts also break out <= 60s so the choice stays visible.
+  shorts_max_seconds: 180
+  # Videos younger than this haven't finished their early view burst, so success and
+  # percentile comparisons only use videos at least this old.
+  mature_video_min_days: 30
+  # Incremental facts reprocess this many recent snapshot days on each run, so a rerun
+  # of the same day or a late reload is picked up without a full refresh.
+  incremental_lookback_days: 7
 
 models:
-  youtube_music:
+  youtube_channels:
     staging:
       +schema: silver
       +materialized: view
@@ -29,15 +32,18 @@ models:
       +materialized: table
 
 seeds:
-  youtube_music:
+  youtube_channels:
     +schema: silver
-    artists:
+    channels:
       +column_types:
-        artist_name: text
-        channel_handle: text
-        primary_genre: text
-    topic_genre_map:
+        rank: integer
+        channel_id: text
+        channel_name: text
+        channel_type: text
+        primary_language: text
+        country: text
+    video_categories:
       +column_types:
-        topic_slug: text
-        api_genre: text
-        seed_genre: text
+        category_id: integer
+        category_name: text
+        assignable: boolean

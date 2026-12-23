@@ -1,8 +1,51 @@
 version: 2
 
 models:
+  - name: stg_youtube__videos
+    description: One row per video, parsed and typed from bronze.raw_videos (newest reading per video).
+    data_tests:
+      - engagement_not_above_views:
+          arguments:
+            exclude_where: is_live_or_upcoming
+          config:
+            # A handful of real API anomalies exist (likes above counted views); warn on
+            # any, fail only if it looks systemic.
+            warn_if: ">0"
+            error_if: ">50"
+    columns:
+      - name: video_id
+        data_tests: [unique, not_null]
+      - name: channel_id
+        description: The seed channel whose uploads playlist listed the video.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('channels')
+                field: channel_id
+      - name: owner_channel_id
+        description: snippet.channelId. Differs from channel_id for merged-channel uploads (e.g. VEVO).
+      - name: published_at
+        data_tests: [not_null]
+      - name: view_count
+        description: Null when YouTube hides the video's stats (YouTube Originals, some paid content).
+        data_tests:
+          - not_null:
+              config:
+                # ~21 known hidden-stats videos; many more would mean parsing broke.
+                warn_if: ">0"
+                error_if: ">100"
+      - name: is_view_count_hidden
+        description: Stats hidden by YouTube (publicStatsViewable = false or no viewCount). Excluded from marts.
+      - name: like_count
+        description: Null when the creator hides likes.
+      - name: comment_count
+        description: Null when comments are turned off.
+      - name: is_live_or_upcoming
+        description: Scheduled or in-progress stream (zero duration, unreliable counts).
+
   - name: stg_youtube__channels
-    description: Seed artist channels, one row per channel per snapshot date.
+    description: One row per channel per snapshot date, parsed from bronze.raw_channels.
     data_tests:
       - unique_combination_of_columns:
           arguments:
@@ -10,54 +53,18 @@ models:
     columns:
       - name: channel_id
         data_tests: [not_null]
-      - name: snapshot_date
-        data_tests: [not_null]
-      - name: channel_handle
-        data_tests: [not_null]
+      - name: subscriber_count
+        description: Rounded by the API to 3 significant figures.
 
-  - name: stg_youtube__videos
-    description: >
-      Videos from artist uploads and the Music chart, deduped to one row per video per
-      snapshot date. Durations parsed to seconds; Shorts and live/upcoming streams flagged.
+  - name: stg_youtube__backfill_progress
+    description: Backfill checkpoint per channel per backfill.
     data_tests:
       - unique_combination_of_columns:
           arguments:
-            combination_of_columns: [video_id, snapshot_date]
-      # Real YouTube data has rare exceptions (a frozen 0 view count, an ad with more likes
-      # than counted views), so a handful of rows only warns. Many failures would point to a
-      # parsing bug (e.g. reading the wrong field), so that still fails the build.
-      - engagement_not_above_views:
-          arguments:
-            exclude_where: is_live_or_upcoming
-          config:
-            severity: error
-            warn_if: ">0"
-            error_if: ">50"
+            combination_of_columns: [backfill_id, channel_id]
     columns:
-      - name: video_id
-        data_tests: [not_null]
-      - name: snapshot_date
-        data_tests: [not_null]
-      - name: channel_id
-        description: The channel that owns the video (snippet.channelId), e.g. an artist's VEVO channel.
-        data_tests: [not_null]
-      - name: seed_channel_id
-        description: >
-          The seed artist channel whose uploads playlist listed this video. Null for videos
-          seen only on the chart. Use this, not channel_id, to credit videos to artists.
-      - name: duration_seconds
-        description: Seconds, parsed from the ISO 8601 duration. 0 for live/upcoming streams.
-
-  - name: stg_youtube__chart_entries
-    description: Music chart positions, one row per rank per region per snapshot date.
-    data_tests:
-      - unique_combination_of_columns:
-          arguments:
-            combination_of_columns: [snapshot_date, region_code, chart_rank]
-    columns:
-      - name: video_id
-        data_tests: [not_null]
-      - name: region_code
-        data_tests: [not_null]
-      - name: chart_rank
-        data_tests: [not_null]
+      - name: backfill_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["pending", "in_progress", "done"]

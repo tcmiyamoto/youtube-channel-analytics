@@ -1,36 +1,25 @@
--- One row per channel per snapshot date, with the JSON payload parsed into typed columns.
-with source as (
-    select * from {{ source('youtube', 'raw_channels') }}
-),
+-- One row per channel per snapshot date, parsed from the raw channels.list payload.
 
-deduped as (
-    select
-        *,
-        row_number() over (
-            partition by channel_id, snapshot_date
-            order by extracted_at desc
-        ) as row_num
-    from source
+with source as (
+
+    select * from {{ source('youtube', 'raw_channels') }}
+
 )
 
 select
-    snapshot_date,
     channel_id,
-    channel_handle,
-    payload -> 'snippet' ->> 'title'                                  as channel_title,
-    payload -> 'snippet' ->> 'customUrl'                              as custom_url,
-    (payload -> 'snippet' ->> 'publishedAt')::timestamptz             as channel_published_at,
-    payload -> 'snippet' ->> 'country'                                as country_code,
-    -- YouTube rounds subscriber counts to 3 significant figures; null when the owner hides it.
-    case
-        when (payload -> 'statistics' ->> 'hiddenSubscriberCount')::boolean then null
-        else (payload -> 'statistics' ->> 'subscriberCount')::bigint
-    end                                                               as subscriber_count,
-    (payload -> 'statistics' ->> 'viewCount')::bigint                 as channel_view_count,
-    (payload -> 'statistics' ->> 'videoCount')::integer               as public_video_count,
-    payload -> 'contentDetails' -> 'relatedPlaylists' ->> 'uploads'   as uploads_playlist_id,
-    {{ topic_slugs('payload') }}                                      as topic_slugs,
+    snapshot_date,
     extracted_at,
-    run_id
-from deduped
-where row_num = 1
+    payload -> 'snippet' ->> 'title'                                  as channel_title,
+    payload -> 'snippet' ->> 'customUrl'                              as handle,
+    (payload -> 'snippet' ->> 'publishedAt')::timestamptz             as channel_created_at,
+    payload -> 'snippet' ->> 'country'                                as api_country,
+    -- Subscriber counts are rounded by the API to 3 significant figures.
+    (payload -> 'statistics' ->> 'subscriberCount')::bigint           as subscriber_count,
+    (payload -> 'statistics' ->> 'viewCount')::bigint                 as view_count,
+    (payload -> 'statistics' ->> 'videoCount')::integer               as video_count,
+    (payload -> 'statistics' ->> 'hiddenSubscriberCount')::boolean    as is_subscriber_count_hidden,
+    payload -> 'contentDetails' -> 'relatedPlaylists' ->> 'uploads'   as uploads_playlist_id,
+    (payload -> 'status' ->> 'madeForKids')::boolean                  as is_made_for_kids,
+    {{ topic_slugs('payload') }}                                      as topic_slugs
+from source

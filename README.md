@@ -79,6 +79,19 @@ docker compose up -d --build      # Airflow + Postgres; first run builds the ima
 
 Day-to-day operation and recovery: [docs/runbook.md](docs/runbook.md).
 
+## dbt models
+
+```bash
+scripts/dbt build    # seeds, models, and tests (warehouse credentials loaded from .env)
+```
+
+| Layer | Schema | Models |
+|---|---|---|
+| Staging | `silver` | `stg_youtube__videos`, `stg_youtube__channels`, `stg_youtube__backfill_progress`; seeds `channels`, `video_categories` |
+| Intermediate | `silver` | `int_videos__features` (format, duration bucket, timing, age, title features) |
+| Star schema | `gold` | `dim_channel`, `dim_video`, `fct_video`, `fct_channel_snapshot` (incremental) |
+| Analysis marts | `gold` | `mart_channel_overview`, `mart_shorts_vs_long`, `mart_video_success_factors`, `mart_upload_cadence`, `mart_video_lifecycle`, `mart_engagement` (one per question) |
+
 ## Documentation
 
 | Doc | What's in it |
@@ -108,11 +121,11 @@ scripts/              helper scripts (dbt wrapper, API smoke test)
 | 1 | Scaffold + API smoke test | ✅ |
 | 2 | Docker + Postgres + Airflow | ✅ |
 | 3 | Channel seed + resumable backfill + bronze | 🔄 code done; backfill day 1 of 2 complete (146k videos) |
-| 4 | dbt silver + gold models and tests | |
+| 4 | dbt silver + gold models and tests | ✅ 16 models, 50 tests (rebuilt as the backfill completes) |
 | 5 | Soda quality gates + Airflow DAGs | |
 | 6 | pytest suites + GitHub Actions CI | |
 | 7 | Findings | |
 
 The project began as a daily music-video tracker (phases 1–4 of that version are in the git
-history) and was re-scoped to platform-wide channel analytics. The dbt models in `dbt/` are
-still from the music version until Phase 4 replaces them.
+history) and was re-scoped to platform-wide channel analytics. Its warehouse objects were
+kept in `legacy_music_*` schemas rather than deleted.

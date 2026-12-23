@@ -1,14 +1,21 @@
 version: 2
 
 models:
-  - name: int_video_daily_stats
-    description: One row per video per snapshot date with views/likes/comments and day-over-day deltas.
-    data_tests:
-      - unique_combination_of_columns:
-          arguments:
-            combination_of_columns: [video_id, snapshot_date]
+  - name: int_videos__features
+    description: Derived attributes per video (format, duration bucket, timing, age, title features).
     columns:
-      - name: views_delta
-        description: Views gained since the previous snapshot of this video (null on its first snapshot).
-      - name: views_per_day
-        description: views_delta divided by days since the previous snapshot, for gaps longer than a day.
+      - name: video_id
+        data_tests: [unique, not_null]
+      - name: format
+        description: >
+          short_60s, short_61_180s (Shorts up to the shorts_max_seconds var), long_form, or
+          live_or_upcoming (zero-duration scheduled or in-progress streams).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["short_60s", "short_61_180s", "long_form", "live_or_upcoming"]
+      - name: published_dow_utc
+        description: ISO day of week in UTC, 1 = Monday.
+      - name: title_caps_ratio
+        description: Share of Latin letters in capitals; null when the title has no Latin letters.

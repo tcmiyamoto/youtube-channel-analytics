@@ -1,6 +1,6 @@
 # Credentials come from environment variables (loaded from .env by scripts/dbt), never this file.
 # Locally the warehouse is localhost:5433; inside Docker it's warehouse:5432 (set in compose).
-youtube_music:
+youtube_channels:
   target: dev
   outputs:
     dev:

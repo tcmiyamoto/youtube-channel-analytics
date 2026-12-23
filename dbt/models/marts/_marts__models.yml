@@ -1,112 +1,100 @@
 version: 2
 
 models:
-  - name: dim_artist
-    description: Seed artists with their channel's latest stats and API topic genres.
+  # ---- star schema -------------------------------------------------------
+  - name: dim_channel
+    description: One row per seed channel. Hand-tagged attributes, latest API stats, backfill coverage.
     columns:
       - name: channel_id
         data_tests: [unique, not_null]
-      - name: artist_name
+      - name: channel_type
         data_tests: [not_null]
-      - name: primary_genre
-        data_tests:
-          - not_null
-          - accepted_values:
-              arguments:
-                values: &genres ["pop", "hip hop", "r&b", "rock", "latin", "k-pop", "country", "electronic"]
-      - name: api_topic_agrees
-        description: True if the channel's YouTube topic tags include a genre matching the hand tag.
+      - name: video_coverage
+        description: videos_stored / the channel's own videoCount. Below 1 for channels past the 20k playlist cap.
 
   - name: dim_video
-    description: Latest attributes per video, seed artists and chart videos alike.
+    description: One row per video. Descriptive attributes (title, duration, format, timing, title features).
     columns:
       - name: video_id
         data_tests: [unique, not_null]
       - name: channel_id
-        description: Owning channel (snippet.channelId); may be an artist's VEVO channel.
-        data_tests: [not_null]
-      - name: artist_channel_id
-        description: The seed artist channel this video is credited to (via its uploads playlist).
         data_tests:
+          - not_null
           - relationships:
               arguments:
-                to: ref('dim_artist')
+                to: ref('dim_channel')
                 field: channel_id
-              config:
-                where: is_seed_artist
-      - name: primary_genre
-        data_tests:
-          - accepted_values:
-              arguments:
-                values: *genres
+      - name: format
+        data_tests: [not_null]
 
-  - name: fct_video_daily_snapshot
-    description: Daily views/likes/comments per video with deltas and chart presence (incremental).
-    data_tests:
-      - unique_combination_of_columns:
-          arguments:
-            combination_of_columns: [video_id, snapshot_date]
+  - name: fct_video
+    description: >
+      One row per video. View, like, and comment counts as of extracted_at, plus age-adjusted
+      and per-1k-view rates. Same grain as dim_video; kept separate so measures and
+      attributes can evolve independently (e.g. adding video snapshots later).
     columns:
       - name: video_id
         data_tests:
+          - unique
           - not_null
           - relationships:
               arguments:
                 to: ref('dim_video')
                 field: video_id
-      - name: snapshot_date
-        data_tests: [not_null]
+      - name: is_mature
+        description: Video is at least mature_video_min_days old, so its views have mostly settled.
 
-  - name: fct_chart_appearance
-    description: One row per chart position per region per day.
+  - name: fct_channel_snapshot
+    description: One row per channel per snapshot date (incremental). History of subscribers, views, video count.
     data_tests:
       - unique_combination_of_columns:
           arguments:
-            combination_of_columns: [snapshot_date, region_code, chart_rank]
-    columns:
-      - name: video_id
-        data_tests:
-          - not_null
-          - relationships:
-              arguments:
-                to: ref('dim_video')
-                field: video_id
-      - name: chart_rank
-        data_tests: [not_null]
-
-  - name: mart_artist_popularity
-    description: Q1. Per-artist views (all time), growth (7/30 day), and chart presence.
+            combination_of_columns: [channel_id, snapshot_date]
     columns:
       - name: channel_id
         data_tests:
-          - unique
           - not_null
           - relationships:
               arguments:
-                to: ref('dim_artist')
+                to: ref('dim_channel')
                 field: channel_id
-      - name: view_coverage
-        description: Tracked video views / YouTube's channel total. Far below 1 means videos are missing.
 
-  - name: mart_genre_popularity
-    description: Q2. Per-genre rollups by hand tag and by API topic, plus tag agreement.
+  # ---- analysis marts ----------------------------------------------------
+  - name: mart_channel_overview
+    description: "Q1. One row per channel: subscribers, views, views per subscriber and per video, Shorts share."
     columns:
-      - name: genre
-        data_tests:
-          - unique
-          - not_null
-          - accepted_values:
-              arguments:
-                values: *genres
+      - name: channel_id
+        data_tests: [unique, not_null]
 
-  - name: mart_video_velocity
-    description: Q3. Fastest-growing videos by views gained over the trailing 7 days.
+  - name: mart_shorts_vs_long
+    description: "Q2. One row per channel per format: videos, views, and their shares within the channel."
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [channel_id, format]
+
+  - name: mart_video_success_factors
+    description: "Q3. One row per mature video, with its view percentile within its channel and format, and the attributes to compare."
     columns:
       - name: video_id
-        data_tests:
-          - unique
-          - not_null
-          - relationships:
-              arguments:
-                to: ref('dim_video')
-                field: video_id
+        data_tests: [unique, not_null]
+
+  - name: mart_upload_cadence
+    description: "Q4. One row per channel per month: uploads by format and median views of mature videos."
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [channel_id, published_month]
+
+  - name: mart_video_lifecycle
+    description: "Q5. Median views by channel type, Shorts vs long-form, and video age bucket."
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [channel_type, format_group, age_bucket_order]
+
+  - name: mart_engagement
+    description: "Q6. One row per channel: weighted like and comment rates, with additive totals for rollups."
+    columns:
+      - name: channel_id
+        data_tests: [unique, not_null]
