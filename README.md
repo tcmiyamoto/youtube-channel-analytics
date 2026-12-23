@@ -120,7 +120,7 @@ scripts/              helper scripts (dbt wrapper, API smoke test)
 |---|---|---|
 | 1 | Scaffold + API smoke test | ✅ |
 | 2 | Docker + Postgres + Airflow | ✅ |
-| 3 | Channel seed + resumable backfill + bronze | 🔄 code done; backfill day 1 of 2 complete (146k videos) |
+| 3 | Channel seed + resumable backfill + bronze | ✅ 275,590 videos, 50/50 channels, 2 days (11k units) |
 | 4 | dbt silver + gold models and tests | ✅ 16 models, 50 tests (rebuilt as the backfill completes) |
 | 5 | Soda quality gates + Airflow DAGs | ✅ 2 DAGs, 19 Soda checks; failing gate halts the run |
 | 6 | pytest suites + GitHub Actions CI | |

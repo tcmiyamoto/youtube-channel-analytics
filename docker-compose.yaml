@@ -81,6 +81,10 @@ services:
 
   warehouse:
     image: postgres:16
+    # Docker's default /dev/shm is 64 MB; Postgres parallel queries over the
+    # full 275k-video backfill need more, or dbt fails with "could not resize
+    # shared memory segment".
+    shm_size: 256mb
     environment:
       POSTGRES_USER: ${WAREHOUSE_USER}
       POSTGRES_PASSWORD: ${WAREHOUSE_PASSWORD}
