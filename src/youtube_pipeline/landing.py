@@ -13,6 +13,7 @@ The manifest is written last: its presence means the extract finished.
 from __future__ import annotations
 
 import json
+import shutil
 from collections.abc import Iterable, Iterator
 from datetime import date
 from pathlib import Path
@@ -58,3 +59,25 @@ def clear(directory: Path) -> None:
     if directory.exists():
         for child in directory.iterdir():
             child.unlink()
+
+
+def prune(data_dir: Path, *, today: date, keep_days: int) -> list[date]:
+    """Delete landing folders older than `keep_days` before `today`.
+
+    Landing files are a hand-off between tasks, not the record: bronze is. Keeping a
+    week allows reloading recent dates without re-calling the API. Only folders named
+    exactly snapshot_date=YYYY-MM-DD are touched.
+    """
+    root = data_dir / "landing"
+    if not root.exists():
+        return []
+    removed: list[date] = []
+    for folder in sorted(root.glob("snapshot_date=*")):
+        try:
+            folder_date = date.fromisoformat(folder.name.removeprefix("snapshot_date="))
+        except ValueError:
+            continue  # not one of ours; leave it alone
+        if folder.is_dir() and (today - folder_date).days > keep_days:
+            shutil.rmtree(folder)
+            removed.append(folder_date)
+    return removed

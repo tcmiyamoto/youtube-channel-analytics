@@ -19,6 +19,7 @@ import psycopg2
 from youtube_pipeline.bronze import load_snapshot
 from youtube_pipeline.config import load_settings
 from youtube_pipeline.extract import extract_artist_uploads, extract_music_chart
+from youtube_pipeline.landing import prune
 from youtube_pipeline.seeds import read_artists
 from youtube_pipeline.youtube_client import YouTubeAPIError, YouTubeClient
 
@@ -66,6 +67,14 @@ def main(argv: list[str] | None = None) -> int:
                 load_snapshot(conn, data_dir=settings.data_dir, snapshot_date=args.snapshot_date)
             finally:
                 conn.close()
+            # Only after a successful load: old landing files are no longer needed.
+            removed = prune(
+                settings.data_dir,
+                today=args.snapshot_date,
+                keep_days=settings.landing_retention_days,
+            )
+            if removed:
+                log.info("Pruned landing folders: %s", ", ".join(d.isoformat() for d in removed))
     except YouTubeAPIError as exc:
         log.error("YouTube API failure: %s", exc)
         return 1

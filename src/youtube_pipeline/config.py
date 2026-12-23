@@ -16,6 +16,7 @@ class Settings:
     # repr=False keeps secrets out of logs and tracebacks if a Settings object is printed.
     youtube_api_key: str = field(repr=False)
     quota_cap_per_run: int
+    landing_retention_days: int
     data_dir: Path
     seeds_path: Path
     warehouse_host: str
@@ -44,6 +45,7 @@ def load_settings() -> Settings:
     return Settings(
         youtube_api_key=os.environ.get("YOUTUBE_API_KEY", "").strip(),
         quota_cap_per_run=int(os.environ.get("YOUTUBE_QUOTA_CAP_PER_RUN", "2000")),
+        landing_retention_days=int(os.environ.get("LANDING_RETENTION_DAYS", "7")),
         data_dir=Path(os.environ.get("PIPELINE_DATA_DIR", PROJECT_ROOT / "data")),
         seeds_path=Path(
             os.environ.get("ARTIST_SEEDS_PATH", PROJECT_ROOT / "dbt" / "seeds" / "artists.csv")
