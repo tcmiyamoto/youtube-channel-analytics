@@ -1,0 +1,2 @@
+# Extra packages installed into the Airflow image (see docker/Dockerfile).
+# Pin versions. Phase 3 adds the extraction dependencies here.
