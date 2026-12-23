@@ -1,0 +1,60 @@
+"""Local landing zone: extract tasks write JSON-lines files here, the load task reads them.
+
+Layout (one folder per snapshot date, one subfolder per source):
+
+    data/landing/snapshot_date=2026-12-22/
+        artist_uploads/  channels.jsonl  videos.jsonl  _manifest.json
+        music_chart/     videos.jsonl    chart_entries.jsonl  _manifest.json
+
+A rerun for the same date overwrites that date's files, so landing is idempotent too.
+The manifest is written last: its presence means the extract finished.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterable, Iterator
+from datetime import date
+from pathlib import Path
+
+MANIFEST = "_manifest.json"
+
+
+def source_dir(data_dir: Path, snapshot_date: date, source: str) -> Path:
+    return data_dir / "landing" / f"snapshot_date={snapshot_date.isoformat()}" / source
+
+
+def write_jsonl(path: Path, records: Iterable[dict]) -> int:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    count = 0
+    with open(tmp, "w", encoding="utf-8") as f:
+        for record in records:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+            count += 1
+    tmp.replace(path)  # atomic rename: readers never see a half-written file
+    return count
+
+
+def read_jsonl(path: Path) -> Iterator[dict]:
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                yield json.loads(line)
+
+
+def write_manifest(directory: Path, manifest: dict) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
+def read_manifest(directory: Path) -> dict | None:
+    path = directory / MANIFEST
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+def clear(directory: Path) -> None:
+    """Remove a previous attempt's files so a rerun starts clean."""
+    if directory.exists():
+        for child in directory.iterdir():
+            child.unlink()

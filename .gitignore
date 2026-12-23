@@ -24,3 +24,7 @@ dbt/dbt_packages/
 
 # OS / editor
 .DS_Store
+
+# Python packaging build output (pip install -e .)
+*.egg-info/
+build/

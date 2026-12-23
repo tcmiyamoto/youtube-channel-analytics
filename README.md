@@ -3,7 +3,7 @@
 Daily ELT pipeline that snapshots YouTube music video stats into a Postgres medallion
 warehouse (bronze → silver → gold) using Python, Airflow, dbt, and Soda.
 
-Status: Phase 2 (Docker, Postgres, Airflow running locally). Architecture diagram, setup, and findings to come.
+Status: Phase 3 (extraction + bronze load working from the command line). Architecture diagram, setup, and findings to come.
 
 ## Quick start (Phase 1)
 
@@ -31,3 +31,17 @@ docker compose ps             # all services should be "healthy"
 | Warehouse Postgres | `localhost:5433`, database/user/password from `.env` |
 
 Stop with `docker compose down` (data is kept). `docker compose down -v` also deletes the data.
+
+## Extract + bronze load (Phase 3)
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt -e .
+.venv/bin/python -m youtube_pipeline run            # both extracts, then load (~2.5 min, ~910 quota units)
+.venv/bin/python -m youtube_pipeline load --snapshot-date 2026-12-22   # reload a landed date
+```
+
+Extracts write JSON-lines files to `data/landing/snapshot_date=YYYY-MM-DD/<source>/`; the load
+reads them into `bronze.*` in one transaction. Rerunning a date replaces that date's rows, so it
+never creates duplicates. `bronze.extract_runs` logs quota used and row counts for every run.
+
+Seed artists live in `dbt/seeds/artists.csv` (32 artists, 4 per genre).

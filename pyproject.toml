@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "youtube-pipeline"
+version = "0.1.0"
+description = "Daily YouTube music video ELT: extraction and bronze loading"
+requires-python = ">=3.11"
+# Runtime dependencies are pinned in requirements-dev.txt (local) and
+# docker/requirements-airflow.txt (Airflow image), not here.
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+youtube_pipeline = ["sql/*.sql"]

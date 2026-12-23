@@ -1,3 +1,5 @@
 # Local dev dependencies (installed into .venv). Pinned for reproducibility.
+# Versions match the Airflow image (docker/Dockerfile) so code behaves the same in both.
 requests==2.34.2
 python-dotenv==1.2.4
+psycopg2-binary==2.9.13
