@@ -165,8 +165,17 @@ class FakeYouTubeAPI:
     calls: list[tuple[str, dict]] = field(default_factory=list)
 
     def add_channel(self, channel: dict, videos: list[dict]) -> None:
+        """Register a channel, its uploads playlist, and its Shorts playlist (UUSH...).
+
+        In this fake, videos under a minute are the channel's Shorts. A channel with no
+        Shorts gets no Shorts playlist, so asking for it returns 404, as in the real API.
+        """
         self.channels[channel["id"]] = channel
-        self.playlists[channel["contentDetails"]["relatedPlaylists"]["uploads"]] = [v["id"] for v in videos]
+        uploads = channel["contentDetails"]["relatedPlaylists"]["uploads"]
+        self.playlists[uploads] = [v["id"] for v in videos]
+        shorts = [v["id"] for v in videos if v["contentDetails"]["duration"] in ("PT35S", "PT58S")]
+        if shorts:
+            self.playlists["UUSH" + uploads[2:]] = shorts
         self.videos.update({v["id"]: v for v in videos})
 
     # requests.Session interface used by YouTubeClient
@@ -208,7 +217,7 @@ class FakeYouTubeAPI:
 
 def load_sample_bronze(conn, *, data_dir, videos_per_channel: int = 12) -> int:
     """Run the real pipeline against a fake API for every seed channel. Returns videos stored."""
-    from youtube_pipeline import backfill, bronze
+    from youtube_pipeline import backfill, bronze, shorts
     from youtube_pipeline.config import PROJECT_ROOT
     from youtube_pipeline.seeds import read_channels
     from youtube_pipeline.youtube_client import YouTubeClient
@@ -226,6 +235,8 @@ def load_sample_bronze(conn, *, data_dir, videos_per_channel: int = 12) -> int:
     )
     result = backfill.run_backfill(conn, client, backfill_id="ci", data_dir=data_dir, run_id="ci-sample")
     assert result.stop_reason == "complete", result
+    shorts_result = shorts.run_shorts_backfill(conn, client, backfill_id="ci", data_dir=data_dir, run_id="ci-sample")
+    assert shorts_result.stop_reason == "complete", shorts_result
     return result.videos_inserted
 
 

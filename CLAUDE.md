@@ -50,7 +50,7 @@ Pin versions in requirements files.
 - The uploads playlist only returns the **~20,000 newest videos** per channel. Five seed channels have more than that (T-Series, T-Series Bhakti Sagar, ZAMZAM BROTHERS, Wave Music, Movieclips). Accept the cap, and record coverage (`videos_fetched / channel videoCount`) per channel so the marts can say so.
 - An official artist channel's uploads playlist can include merged VEVO videos whose `snippet.channelId` is the VEVO channel. Always credit a video to the channel whose playlist it came from (`seed_channel_id`), not to `snippet.channelId`.
 - Live and upcoming streams report duration `P0D` and can show 0 views. Flag them and exclude them from duration and Shorts stats.
-- Shorts are not labeled in the API. Use duration as a proxy (see Open decisions).
+- Shorts are not labeled on the video. Each channel has an undocumented Shorts-only playlist (`UUSH` + channel ID minus `UC`), paged with playlistItems.list after the uploads backfill (about 1 unit per 50 Shorts). It is the source of truth; see Decisions for the fallback.
 
 ### Quota rules
 - Daily quota is 10,000 units. channels.list, playlistItems.list, and videos.list cost 1 unit per call. `search.list` costs 100: never use it.
@@ -134,7 +134,7 @@ Work one phase at a time. At the end of each phase: run it, show Tyler the resul
 
 ## Decisions (2026-12-22)
 
-- **Shorts threshold:** 180s, set by a dbt var (`shorts_max_seconds`), because Shorts can be up to 3 minutes since October 2024. The Shorts mart breaks out 61–180s so the effect of the choice is visible.
+- **Shorts classification (revised 2026-12-23):** YouTube's own Shorts playlists decide `is_short`. Where a channel's list is missing or capped, fall back to a date-aware duration rule: ≤60s from the Shorts launch (2020-09-14, var `shorts_launch_date`), ≤180s from 2024-10-15 (vars `shorts_max_seconds`, `shorts_max_seconds_since`). The original plain 180s rule was dropped: it labeled 30k pre-October-2024 videos as Shorts (e.g. MrBeast 389 vs YouTube's 215). `short_label_source` records which method labeled each video; the marts still break out 61–180s.
 - **Movieclips:** kept, tagged `film` (with Goldmines and YRF). It is on the list after exclusions; its 20k cap shows in the coverage column.
 - **Weekly refresh:** build it. It costs 1 unit a week and gives `fct_channel_snapshot` real incremental history.
 - **Repo name:** still `youtube-music-pipeline`; a rename is pending Tyler's confirmation.

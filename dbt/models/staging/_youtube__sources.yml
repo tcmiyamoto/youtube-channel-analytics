@@ -25,3 +25,12 @@ sources:
             data_tests: [not_null]
       - name: backfill_progress
         description: Backfill checkpoint and counters per channel (pipeline state, updated in place).
+      - name: raw_shorts_playlist_items
+        description: >
+          Video IDs listed in each seed channel's Shorts-only playlist (UUSH...), once per
+          backfill. Membership is YouTube's own Shorts classification.
+        columns:
+          - name: video_id
+            data_tests: [not_null]
+      - name: shorts_progress
+        description: Checkpoint and counts for paging each channel's Shorts playlist.

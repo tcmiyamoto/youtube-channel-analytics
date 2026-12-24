@@ -68,3 +68,22 @@ models:
           - accepted_values:
               arguments:
                 values: ["pending", "in_progress", "done"]
+
+  - name: stg_youtube__shorts_playlist_items
+    description: One row per video that YouTube lists in its channel's Shorts playlist.
+    columns:
+      - name: video_id
+        data_tests: [unique, not_null]
+      - name: channel_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('seed_channels')
+                field: channel_id
+
+  - name: stg_youtube__shorts_progress
+    description: Shorts-playlist state per channel, used to decide whether a channel's list can be trusted.
+    columns:
+      - name: channel_id
+        data_tests: [unique, not_null]

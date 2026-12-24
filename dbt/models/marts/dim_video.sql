@@ -36,6 +36,8 @@ select
     features.duration_bucket,
     features.format,
     features.is_short,
+    features.short_label_source,
+    features.is_short_by_duration,
     videos.is_live_or_upcoming,
     videos.was_live_stream,
     videos.is_view_count_hidden,

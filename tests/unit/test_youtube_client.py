@@ -5,6 +5,7 @@ import requests
 from sample_data import FakeResponse, FakeYouTubeAPI, api_error, make_channel, make_video
 
 from youtube_pipeline.youtube_client import (
+    PlaylistNotFoundError,
     QuotaCapReachedError,
     QuotaExceededError,
     YouTubeAPIError,
@@ -146,3 +147,11 @@ def test_non_json_error_body_is_handled():
     client, sleeps = make_client(api)
     client.get_channels([CHANNEL_ID])
     assert sleeps == [1]
+
+
+def test_missing_playlist_raises_its_own_error():
+    """A channel with no Shorts has no Shorts playlist: callers need to tell that apart."""
+    client, sleeps = make_client(api_with_videos(1))
+    with pytest.raises(PlaylistNotFoundError):
+        client.get_playlist_page("UUSH" + "z" * 22)
+    assert sleeps == []

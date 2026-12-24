@@ -42,6 +42,8 @@ Then dbt builds silver and gold from bronze, and Soda checks bronze and gold (Ph
 | `bronze.raw_videos` | video × backfill | Full `videos.list` payload, plus `seed_channel_id` (which playlist it came from). |
 | `bronze.backfill_progress` | channel × backfill | Resume position and counters. The only table updated in place. |
 | `bronze.backfill_runs` | run | Quota used, pages, rows inserted, and why the run stopped. |
+| `bronze.raw_shorts_playlist_items` | backfill, video | IDs listed in each channel's Shorts-only playlist: YouTube's own Shorts labels. |
+| `bronze.shorts_progress` | backfill, channel | Checkpoint for paging the Shorts playlists. Updated in place. |
 
 DDL: [src/youtube_pipeline/sql/bronze_tables.sql](../src/youtube_pipeline/sql/bronze_tables.sql).
 

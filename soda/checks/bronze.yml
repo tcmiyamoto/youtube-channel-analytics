@@ -30,3 +30,8 @@ checks for backfill_progress:
             group by 1, 2
         ) v on v.backfill_id = p.backfill_id and v.seed_channel_id = p.channel_id
         where coalesce(v.stored, 0) <> p.videos_inserted
+
+checks for raw_shorts_playlist_items:
+  - missing_count(video_id) = 0
+  - duplicate_count(backfill_id, video_id) = 0:
+      name: No Short listed twice in one backfill

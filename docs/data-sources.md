@@ -53,3 +53,19 @@ reads it from `contentDetails.relatedPlaylists.uploads` instead of building it.
 | Private and deleted videos are listed in playlists but return no details from `videos.list` | `videos_listed` > `videos_fetched` | Both counted in `backfill_progress` |
 | Subscriber counts are rounded to 3 significant figures | Subscriber comparisons are approximate | Noted in findings |
 | Stats are point-in-time | A video's views are as of when it was fetched (spread over the 2–3 day backfill) | `extracted_at` stored on every row |
+
+## Shorts labels
+
+The API has no field that says whether a video is a Short. Every channel has an undocumented
+Shorts-only playlist, its uploads playlist ID with `UU` replaced by `UUSH`, which
+`playlistItems.list` pages like any other playlist. After the uploads backfill, the pipeline pages
+every channel's Shorts playlist (1,618 units for 79,574 Shorts) into
+`bronze.raw_shorts_playlist_items`, with its own checkpoint table, `bronze.shorts_progress`.
+A channel with no Shorts has no such playlist: the API returns `playlistNotFound` and the channel
+is marked done with zero.
+
+Why not a duration rule: the common "3 minutes or less" shortcut agreed with these labels for only
+84% of videos, because 61–180 second videos only became Shorts in October 2024, and Shorts only
+launched in September 2020. A date-aware rule agrees 96% and is the fallback in
+`int_videos__features` if a channel's list is ever missing or capped. Each video's
+`short_label_source` records which method labeled it.

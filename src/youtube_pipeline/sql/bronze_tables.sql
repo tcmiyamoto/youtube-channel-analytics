@@ -65,3 +65,32 @@ create table if not exists bronze.backfill_runs (
     videos_inserted integer      not null,
     stop_reason     text         not null  -- complete | budget | max_pages | youtube_daily_quota | error
 );
+
+-- Shorts labels. The API has no "is this a Short" field, but every channel has an
+-- undocumented Shorts-only playlist: its uploads playlist ID with UU swapped for UUSH.
+-- A video listed there is a Short, by YouTube's own classification. IDs only: the
+-- video details are already in raw_videos.
+create table if not exists bronze.raw_shorts_playlist_items (
+    backfill_id     text         not null,
+    video_id        text         not null,
+    seed_channel_id text         not null,
+    extracted_at    timestamptz  not null,
+    run_id          text         not null,
+    constraint raw_shorts_one_per_backfill unique (backfill_id, video_id)
+);
+
+-- Checkpoint for paging each channel's Shorts playlist, same pattern as backfill_progress.
+create table if not exists bronze.shorts_progress (
+    backfill_id         text         not null,
+    channel_id          text         not null,
+    seed_rank           integer      not null,
+    shorts_playlist_id  text         not null,
+    status              text         not null default 'pending'
+                        check (status in ('pending', 'in_progress', 'done')),
+    next_page_token     text,
+    pages_done          integer      not null default 0,
+    items_listed        integer      not null default 0,
+    playlist_total      integer,                  -- 0 when the channel has no Shorts playlist
+    updated_at          timestamptz  not null default now(),
+    primary key (backfill_id, channel_id)
+);

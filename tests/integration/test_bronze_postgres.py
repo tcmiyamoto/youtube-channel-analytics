@@ -10,7 +10,7 @@ import psycopg2
 import pytest
 from sample_data import FakeYouTubeAPI, SimulatedCrash, make_channel, sample_videos_for_channel
 
-from youtube_pipeline import backfill, bronze
+from youtube_pipeline import backfill, bronze, shorts
 from youtube_pipeline.seeds import SeedChannel
 from youtube_pipeline.youtube_client import YouTubeClient
 
@@ -136,3 +136,42 @@ def test_channel_snapshot_rerun_replaces_that_day(conn, api, tmp_path):
     run_once(conn, api, tmp_path, max_pages=0)
     run_once(conn, api, tmp_path, max_pages=0)
     assert scalar(conn, "select count(*) from bronze.raw_channels") == len(SEEDS)
+
+
+# ---- Shorts labels ---------------------------------------------------------
+
+
+def run_shorts(conn, api, tmp_path, *, budget=1000, run_id="shorts"):
+    client = YouTubeClient("fake-key", budget, session=api, sleep=lambda s: None)
+    return shorts.run_shorts_backfill(conn, client, backfill_id="t", data_dir=tmp_path, run_id=run_id)
+
+
+def fake_shorts(api):
+    return {vid for pl, ids in api.playlists.items() if pl.startswith("UUSH") for vid in ids}
+
+
+def test_shorts_labels_match_the_shorts_playlists(conn, api, tmp_path):
+    run_once(conn, api, tmp_path)
+    assert run_shorts(conn, api, tmp_path).stop_reason == "complete"
+    stored = {row[0] for row in query(conn, "select video_id from bronze.raw_shorts_playlist_items")}
+    assert stored == fake_shorts(api)
+    assert scalar(conn, "select count(*) from bronze.shorts_progress where status <> 'done'") == 0
+
+
+def test_channel_without_shorts_playlist_is_marked_done(conn, api, tmp_path):
+    del api.playlists["UUSH" + SEEDS[1].channel_id[2:]]
+    run_once(conn, api, tmp_path)
+    assert run_shorts(conn, api, tmp_path).stop_reason == "complete"
+    total, status = query(conn, "select playlist_total, status from bronze.shorts_progress where seed_rank = 2")[0]
+    assert (total, status) == (0, "done")
+
+
+def test_shorts_pull_resumes_after_budget_stop(conn, api, tmp_path):
+    run_once(conn, api, tmp_path)
+    runs = 0
+    while run_shorts(conn, api, tmp_path, budget=1, run_id=f"s{runs}").stop_reason != "complete":
+        runs += 1
+        assert runs < 20
+    stored = [row[0] for row in query(conn, "select video_id from bronze.raw_shorts_playlist_items")]
+    assert len(stored) == len(set(stored))
+    assert set(stored) == fake_shorts(api)

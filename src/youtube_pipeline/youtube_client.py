@@ -49,6 +49,10 @@ class QuotaCapReachedError(YouTubeAPIError):
     """Our own per-run safety cap was reached before YouTube's limit."""
 
 
+class PlaylistNotFoundError(YouTubeAPIError):
+    """The playlist doesn't exist (e.g. a channel with no Shorts has no Shorts playlist)."""
+
+
 def chunked(items: Iterable[str], size: int) -> Iterator[list[str]]:
     """Yield lists of at most `size` items."""
     batch: list[str] = []
@@ -126,6 +130,8 @@ class YouTubeClient:
                     or response.status_code == 429
                     or reason in RATE_LIMIT_REASONS
                 )
+                if reason == "playlistNotFound":
+                    raise PlaylistNotFoundError(f"{endpoint}: {problem}")
                 if not retryable:
                     raise YouTubeAPIError(f"{endpoint} failed: {problem}")
 

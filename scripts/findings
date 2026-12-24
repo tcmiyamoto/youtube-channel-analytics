@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Compile a findings query (dbt/analyses/<name>.sql) and run it against the warehouse.
+# Usage: scripts/findings q1_channel_types
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+name="${1:?usage: scripts/findings <analysis name, e.g. q1_channel_types>}"
+"$ROOT/scripts/dbt" compile --select "$name" --quiet > /dev/null
+sql="$ROOT/dbt/target/compiled/youtube_channels/analyses/$name.sql"
+docker compose -f "$ROOT/docker-compose.yaml" exec -T warehouse \
+  bash -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P pager=off' < "$sql"

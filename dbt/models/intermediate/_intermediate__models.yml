@@ -8,13 +8,25 @@ models:
         data_tests: [unique, not_null]
       - name: format
         description: >
-          short_60s, short_61_180s (Shorts up to the shorts_max_seconds var), long_form, or
-          live_or_upcoming (zero-duration scheduled or in-progress streams).
+          short_60s or short_61_180s (Shorts, by length), long_form, or live_or_upcoming
+          (zero-duration scheduled or in-progress streams).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ["short_60s", "short_61_180s", "long_form", "live_or_upcoming"]
+      - name: is_short
+        description: >
+          YouTube's own label (the channel's Shorts playlist) where that list is complete for
+          the video; otherwise the date-aware duration rule. See short_label_source.
+        data_tests: [not_null]
+      - name: short_label_source
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["shorts_playlist", "duration_rule"]
+      - name: is_short_by_duration
+        description: The date-aware duration rule alone, kept to measure how well it agrees with YouTube's labels.
       - name: published_dow_utc
         description: ISO day of week in UTC, 1 = Monday.
       - name: title_caps_ratio

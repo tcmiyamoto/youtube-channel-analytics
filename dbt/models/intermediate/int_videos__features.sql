@@ -7,6 +7,73 @@ with videos as (
 
     select * from {{ ref('stg_youtube__videos') }}
 
+),
+
+listed_shorts as (
+
+    select video_id from {{ ref('stg_youtube__shorts_playlist_items') }}
+
+),
+
+-- Can a channel's Shorts list be trusted for a given video? Yes if the list was paged
+-- to the end. If it hit the ~20k playlist cap, only for videos at least as new as the
+-- oldest Short it lists (older Shorts fell off the end of the list).
+shorts_lists as (
+
+    select
+        progress.channel_id,
+        progress.is_shorts_list_done,
+        progress.hit_shorts_playlist_cap,
+        min(videos.published_at) as oldest_listed_short_at
+    from {{ ref('stg_youtube__shorts_progress') }} as progress
+    left join {{ ref('stg_youtube__shorts_playlist_items') }} as items
+        on items.channel_id = progress.channel_id
+    left join videos
+        on videos.video_id = items.video_id
+    group by 1, 2, 3
+
+),
+
+labelled as (
+
+    select
+        videos.*,
+        listed_shorts.video_id is not null as is_listed_short,
+        coalesce(
+            shorts_lists.is_shorts_list_done
+            and (not shorts_lists.hit_shorts_playlist_cap
+                 or videos.published_at >= shorts_lists.oldest_listed_short_at),
+            false
+        ) as is_covered_by_shorts_list,
+        -- Fallback: Shorts launched (up to 60s) on shorts_launch_date and allowed up to
+        -- shorts_max_seconds from shorts_max_seconds_since. Earlier short videos weren't Shorts.
+        (videos.duration_seconds <= 60
+            and videos.published_at >= '{{ var("shorts_launch_date") }}'::date)
+        or (videos.duration_seconds <= {{ var('shorts_max_seconds') }}
+            and videos.published_at >= '{{ var("shorts_max_seconds_since") }}'::date)
+            as is_short_by_duration
+    from videos
+    left join listed_shorts on listed_shorts.video_id = videos.video_id
+    left join shorts_lists on shorts_lists.channel_id = videos.channel_id
+
+),
+
+classified as (
+
+    select
+        *,
+        case
+            when is_live_or_upcoming       then false
+            when is_covered_by_shorts_list then is_listed_short
+            else coalesce(is_short_by_duration, false)
+        end as is_short,
+        case
+            when is_live_or_upcoming       then null
+            when is_covered_by_shorts_list then 'shorts_playlist'
+            else 'duration_rule'
+        end as short_label_source
+    from labelled
+
 )
 
 select
@@ -14,13 +81,14 @@ select
 
     -- Format. Live/upcoming first: their zero durations would otherwise look like Shorts.
     case
-        when is_live_or_upcoming                               then 'live_or_upcoming'
-        when duration_seconds <= 60                            then 'short_60s'
-        when duration_seconds <= {{ var('shorts_max_seconds') }} then 'short_61_180s'
+        when is_live_or_upcoming                 then 'live_or_upcoming'
+        when is_short and duration_seconds <= 60 then 'short_60s'
+        when is_short                            then 'short_61_180s'
         else 'long_form'
     end                                                          as format,
-    not is_live_or_upcoming
-        and duration_seconds <= {{ var('shorts_max_seconds') }}  as is_short,
+    is_short,
+    short_label_source,
+    not is_live_or_upcoming and is_short_by_duration             as is_short_by_duration,
 
     case
         when is_live_or_upcoming      then null
@@ -60,4 +128,4 @@ select
     )                                                            as title_caps_ratio,
     cardinality(tags)                                            as tag_count
 
-from videos
+from classified

@@ -9,9 +9,13 @@ macro-paths: ["macros"]
 clean-targets: ["target", "dbt_packages"]
 
 vars:
-  # Shorts can be up to 3 minutes since October 2024, and the API has no Shorts flag,
-  # so duration is the proxy. Marts also break out <= 60s so the choice stays visible.
+  # Shorts come from YouTube's own Shorts playlists (bronze.raw_shorts_playlist_items).
+  # Where a channel's list is missing or incomplete, fall back to a date-aware duration
+  # rule: Shorts launched 2020-09-14 (up to 60s) and allowed up to 180s from 2024-10-15.
+  # Before those dates, a short video was just a short video.
   shorts_max_seconds: 180
+  shorts_launch_date: '2020-09-14'
+  shorts_max_seconds_since: '2024-10-15'
   # Videos younger than this haven't finished their early view burst, so success and
   # percentile comparisons only use videos at least this old.
   mature_video_min_days: 30

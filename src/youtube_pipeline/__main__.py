@@ -1,6 +1,6 @@
 """Command line entry point for running the pipeline outside Airflow.
 
-    python -m youtube_pipeline backfill                  # snapshot channels, then resume the backfill
+    python -m youtube_pipeline backfill                  # snapshot channels, resume the backfill, then Shorts labels
     python -m youtube_pipeline backfill --budget 100     # smaller quota budget for this run
     python -m youtube_pipeline backfill --max-pages 5    # stop after 5 pages (for testing)
     python -m youtube_pipeline refresh-channels          # channel stats snapshot only (1 unit)
@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 import psycopg2
 
-from youtube_pipeline import backfill, bronze
+from youtube_pipeline import backfill, bronze, shorts
 from youtube_pipeline.config import Settings, load_settings
 from youtube_pipeline.landing import prune
 from youtube_pipeline.seeds import read_channels
@@ -48,6 +48,16 @@ def cmd_backfill(settings: Settings, args: argparse.Namespace) -> int:
             conn, client, backfill_id=settings.backfill_id, data_dir=settings.data_dir,
             run_id=run_id, max_pages=args.max_pages,
         )
+        if result.stop_reason == "complete":
+            # Uploads are all in: spend what's left labelling Shorts from YouTube's own lists.
+            pages_left = None if args.max_pages is None else args.max_pages - result.pages
+            shorts_result = shorts.run_shorts_backfill(
+                conn, client, backfill_id=settings.backfill_id, data_dir=settings.data_dir,
+                run_id=run_id, max_pages=pages_left,
+            )
+            log.info("Shorts labels: %d pages, %d new IDs", shorts_result.pages, shorts_result.items_inserted)
+            result.pages += shorts_result.pages
+            result.stop_reason = shorts_result.stop_reason
     except YouTubeAPIError as exc:
         log.error("YouTube API failure: %s", exc)
     finally:

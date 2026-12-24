@@ -19,7 +19,7 @@ and picks up exactly where it left off the next day, even after a crash.
 5. How do lifetime views relate to video age?
 6. How does engagement (likes and comments per view) differ by channel type, language, and country?
 
-Findings will be written up here once the models are built (Phase 7).
+See [Findings](#findings) below.
 
 ## Architecture
 
@@ -92,6 +92,117 @@ scripts/dbt build    # seeds, models, and tests (warehouse credentials loaded fr
 | Star schema | `gold` | `dim_channel`, `dim_video`, `fct_video`, `fct_channel_snapshot` (incremental) |
 | Analysis marts | `gold` | `mart_channel_overview`, `mart_shorts_vs_long`, `mart_video_success_factors`, `mart_upload_cadence`, `mart_video_lifecycle`, `mart_engagement` (one per question) |
 
+## Findings
+
+Data: **275,590 videos** from 50 channels, with stats as of December 22–23, 2026. Each
+question has a query in [dbt/analyses/](dbt/analyses/) (`scripts/findings q1_channel_types`).
+
+### 1. Kids channels get the most out of each subscriber; creators have the most subscribers
+
+| Channel type | Channels | Share of subscribers | Share of views | Views per video | Views per subscriber |
+|---|---|---|---|---|---|
+| creator | 19 | 42.0% | 32.7% | 16.5M | 507 |
+| kids | 9 | 19.8% | **28.7%** | **58.2M** | **943** |
+| music_label | 9 | 18.3% | 24.6% | 7.0M | 873 |
+| music_artist | 5 | 7.6% | 5.9% | 40.5M | 502 |
+| film | 3 | 4.8% | 5.0% | 2.6M | 676 |
+| faith | 2 | 3.1% | 1.9% | 1.5M | 407 |
+
+- Kids channels get 943 views per subscriber, the highest of any type, consistent with children rewatching the same videos.
+- Music labels win on volume: 120,000 videos (37% of all uploads) at a modest 7M views each.
+- Subscribers don't guarantee views: Cristiano Ronaldo's channel has 84M subscribers but only
+  20 views per subscriber, the lowest of the 50.
+
+### 2. Shorts are a creator format; music and kids channels still live on long-form
+
+| Channel type | Uploads that are Shorts | Views from Shorts |
+|---|---|---|
+| creator | 72.6% | **80.6%** |
+| sports | 40.1% | 50.3% |
+| kids | 22.7% | 10.3% |
+| music_label | 18.1% | **1.1%** |
+| music_artist | 13.4% | 3.4% |
+| film | 9.5% | 3.1% |
+| **All 50 channels** | **28.9%** | **32.2%** |
+
+- Creators get four-fifths of their views from Shorts. Music labels post Shorts but get almost
+  nothing from them: 18% of uploads, 1% of views.
+- **Measuring Shorts correctly mattered.** The API has no Shorts flag, and the common shortcut
+  (any video of 3 minutes or less) agreed with YouTube's own labels for only **84%** of videos.
+  It would have reported Shorts at 45% of all views instead of 32%, and music labels at 19%
+  instead of 1%. This project uses each channel's hidden Shorts playlist instead (YouTube's own
+  classification, 1,618 quota units). A date-aware duration rule, kept as a fallback, agrees 96%.
+
+### 3. Top videos look like the rest of their channel
+
+"Top" means the top 10% of views within the video's own channel and format, among videos at least
+30 days old, so channel size and the Shorts/long-form gap are taken out.
+
+- Differences in titles, tags and length are small. For long-form, top videos use emoji less
+  (2.4% vs 5.1%) and brackets slightly more (66% vs 62%). Top Shorts use hashtags more (66% vs 59%).
+- Top long-form videos are slightly less likely to go up on a weekend (19% vs 22%).
+- The takeaway: packaging features explain little of what makes a video a channel's hit. Content,
+  timing in the news cycle, and the algorithm (none of which the API exposes) matter more.
+
+### 4. Posting more is associated with fewer views per video
+
+Each channel's months were split into quartiles by upload count and compared with the same channel's
+other months, so big and small channels aren't mixed.
+
+| Format | Quietest quarter of months | Busiest quarter of months | Change |
+|---|---|---|---|
+| Long-form | 27 uploads, 2.8M median views | 89 uploads, 1.0M median views | **−63%** |
+| Shorts | 45 uploads, 2.5M median views | 109 uploads, 1.8M median views | −29% |
+
+- This is an association, not proof that posting more causes fewer views: channels may post more
+  filler in busy months, or post more when views are already down.
+
+### 5. Shorts peak within about 3 months; long-form keeps growing for years
+
+| Video age | Long-form median views | Shorts median views |
+|---|---|---|
+| 0–7 days | 59K | 113K |
+| 1–3 months | 124K | 441K |
+| 3–12 months | 113K | 463K |
+| 1–2 years | 145K | 445K |
+| 5+ years | 442K | n/a (only Shorts' first months, 2020–21) |
+
+- Shorts get their views fast and then stop. Long-form keeps collecting views: 5+ year-old videos
+  have about 3.5 times the median of 1–3 month-old ones.
+- This compares different videos at different ages, not the same videos over time. The weekly
+  refresh is the start of tracking the same videos.
+
+### 6. Kids channels get the least engagement, partly by law
+
+| Channel type | Likes per 1,000 views | Comments per 1,000 views | Videos with comments off |
+|---|---|---|---|
+| faith | 73.4 | 59.2 | 0% |
+| creator | 22.1 | 0.4 | 2% |
+| music_artist | 20.5 | 0.9 | 0% |
+| music_label | 8.2 | 0.4 | 0% |
+| film | 6.6 | 0.2 | 0% |
+| kids | 3.3 | **0.0** | 43% |
+
+- 99.9% of kids-channel videos are marked "made for kids", and YouTube turns comments off on those
+  under US children's privacy rules (COPPA). Young viewers also rarely like videos.
+- The faith number is almost entirely one Brazilian pastor's channel (185 comments per 1,000 views).
+  The same channel puts Portuguese and Brazil at the top of the language and country tables.
+  Languages and countries with one or two channels can't support general conclusions.
+
+### Caveats
+
+- **Coverage.** The uploads playlist stops at the newest ~20,000 videos. Five channels are
+  incomplete: Movieclips (43% of its videos), T-Series Bhakti Sagar (60%), T-Series (72%),
+  ZAMZAM Brothers (84%) and Wave Music (93%). Their oldest videos are missing.
+- **Lifetime views depend on age.** Comparisons of success use videos at least 30 days old and
+  rank within channel. Totals still favor older videos.
+- **Shorts view counting changed.** Since March 31, 2025, YouTube counts a Shorts view on every
+  play or replay, which inflates recent Shorts' views compared with long-form.
+- **Hand tags.** Channel types are hand-assigned, and some types have only 1–3 channels (sports,
+  gaming, how_to, faith, film), so treat their rows as anecdotes.
+- **Shorts labels** come from undocumented playlists. They covered every video in this pull; if
+  YouTube removes them, the model falls back to the date-aware duration rule.
+
 ## Documentation
 
 | Doc | What's in it |
@@ -124,7 +235,7 @@ scripts/              helper scripts (dbt wrapper, API smoke test)
 | 4 | dbt silver + gold models and tests | ✅ 16 models, 50 tests (rebuilt as the backfill completes) |
 | 5 | Soda quality gates + Airflow DAGs | ✅ 2 DAGs, 19 Soda checks; failing gate halts the run |
 | 6 | pytest suites + GitHub Actions CI | ✅ 37 tests (30 unit, 7 Postgres); CI runs lint, tests, dbt build on synthetic data |
-| 7 | Findings | |
+| 7 | Findings | ✅ 6 questions answered; Shorts labeled from YouTube's own playlists |
 
 The project began as a daily music-video tracker (phases 1–4 of that version are in the git
 history) and was re-scoped to platform-wide channel analytics. Its warehouse objects were
