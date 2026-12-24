@@ -8,7 +8,6 @@ subscribers and views over time.
 
 import pendulum
 from airflow.sdk import Param, dag, task
-
 from pipeline_steps import dbt_build, soda_gate
 
 

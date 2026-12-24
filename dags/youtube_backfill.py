@@ -11,7 +11,6 @@ Scheduled at 00:30 Pacific, just after the daily quota resets at midnight Pacifi
 
 import pendulum
 from airflow.sdk import Param, dag, task
-
 from pipeline_steps import dbt_build, soda_gate
 
 

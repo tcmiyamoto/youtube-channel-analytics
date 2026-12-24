@@ -199,4 +199,4 @@ def progress_report(conn: PgConnection, *, backfill_id: str) -> list[dict]:
             {"backfill_id": backfill_id},
         )
         columns = [d.name for d in cur.description]
-        return [dict(zip(columns, row)) for row in cur.fetchall()]
+        return [dict(zip(columns, row, strict=True)) for row in cur.fetchall()]

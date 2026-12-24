@@ -5,3 +5,7 @@ python-dotenv==1.2.4
 psycopg2-binary==2.9.13
 dbt-core==1.12.8
 dbt-postgres==1.11.0
+
+# Tests and lint (not needed in the Airflow image)
+pytest==9.2.0
+ruff==0.17.8

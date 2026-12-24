@@ -105,6 +105,25 @@ Set a new `BACKFILL_ID` in `.env` (for example `2027-06`) and run `backfill`. Th
 gets its own progress rows and its own video rows; the old pass stays untouched. Don't
 delete rows from `bronze` to "restart".
 
+## Running the tests
+
+```bash
+.venv/bin/ruff check .               # lint
+.venv/bin/pytest tests/unit          # pure Python, under a second
+.venv/bin/pytest tests/integration   # needs the warehouse container; uses a separate warehouse_test database
+```
+
+To rehearse CI's dbt job locally, load synthetic data into a scratch database and build:
+
+```bash
+docker compose exec warehouse psql -U warehouse -c "create database warehouse_ci_test"
+WAREHOUSE_DB=warehouse_ci_test .venv/bin/python tests/sample_data.py
+WAREHOUSE_DB=warehouse_ci_test scripts/dbt build
+docker compose exec warehouse psql -U warehouse -c "drop database warehouse_ci_test"
+```
+
+CI (`.github/workflows/ci.yml`) runs all of this on every push, with no API key and no real data.
+
 ## Stopping and cleaning up
 
 ```bash

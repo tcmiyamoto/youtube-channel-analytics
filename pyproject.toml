@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "youtube-pipeline"
 version = "0.1.0"
-description = "Daily YouTube music video ELT: extraction and bronze loading"
+description = "Resumable, quota-aware YouTube Data API backfill into a Postgres bronze layer"
 requires-python = ">=3.11"
 # Runtime dependencies are pinned in requirements-dev.txt (local) and
 # docker/requirements-airflow.txt (Airflow image), not here.
@@ -15,3 +15,16 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 youtube_pipeline = ["sql/*.sql"]
+
+[tool.pytest.ini_options]
+# tests/ is on the path so both suites can share tests/sample_data.py (fake API + payloads).
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+# pycodestyle errors, pyflakes, import order, modern syntax, common bug patterns
+select = ["E", "F", "I", "UP", "B"]

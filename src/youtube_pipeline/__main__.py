@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 import psycopg2
@@ -32,7 +32,7 @@ def cmd_backfill(settings: Settings, args: argparse.Namespace) -> int:
     run_id = args.run_id or f"manual__{datetime.now(PIPELINE_TZ).isoformat(timespec='seconds')}"
     snapshot_date: date = args.snapshot_date
     client = YouTubeClient(settings.youtube_api_key, budget)
-    started_at = datetime.now(timezone.utc)
+    started_at = datetime.now(UTC)
     log.info("backfill_id=%s run_id=%s budget=%d units", settings.backfill_id, run_id, budget)
 
     conn = psycopg2.connect(**settings.warehouse_connect_kwargs())
@@ -56,7 +56,7 @@ def cmd_backfill(settings: Settings, args: argparse.Namespace) -> int:
             conn.rollback()  # clear any half-done transaction before writing the audit row
             bronze.record_run(
                 conn, run_id=run_id, backfill_id=settings.backfill_id, started_at=started_at,
-                finished_at=datetime.now(timezone.utc), quota_cap=budget,
+                finished_at=datetime.now(UTC), quota_cap=budget,
                 quota_units=client.units_used, pages=result.pages,
                 videos_inserted=result.videos_inserted, stop_reason=result.stop_reason,
             )

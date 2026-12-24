@@ -123,7 +123,7 @@ scripts/              helper scripts (dbt wrapper, API smoke test)
 | 3 | Channel seed + resumable backfill + bronze | ✅ 275,590 videos, 50/50 channels, 2 days (11k units) |
 | 4 | dbt silver + gold models and tests | ✅ 16 models, 50 tests (rebuilt as the backfill completes) |
 | 5 | Soda quality gates + Airflow DAGs | ✅ 2 DAGs, 19 Soda checks; failing gate halts the run |
-| 6 | pytest suites + GitHub Actions CI | |
+| 6 | pytest suites + GitHub Actions CI | ✅ 37 tests (30 unit, 7 Postgres); CI runs lint, tests, dbt build on synthetic data |
 | 7 | Findings | |
 
 The project began as a daily music-video tracker (phases 1–4 of that version are in the git
