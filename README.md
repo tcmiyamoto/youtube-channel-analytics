@@ -26,7 +26,7 @@ Findings will be written up here once the models are built (Phase 7).
 ```mermaid
 flowchart LR
     API[YouTube Data API v3] -->|channels / playlistItems / videos| EXT[Python backfill<br/>src/youtube_pipeline]
-    SEED[channels.csv<br/>50 seed channels] --> EXT
+    SEED[seed_channels.csv<br/>50 seed channels] --> EXT
     EXT -->|JSONL| LAND[(Landing zone<br/>data/landing)]
     LAND --> BRONZE[(Bronze<br/>raw jsonb)]
     EXT <-->|checkpoint| PROG[(backfill_progress)]
@@ -87,7 +87,7 @@ scripts/dbt build    # seeds, models, and tests (warehouse credentials loaded fr
 
 | Layer | Schema | Models |
 |---|---|---|
-| Staging | `silver` | `stg_youtube__videos`, `stg_youtube__channels`, `stg_youtube__backfill_progress`; seeds `channels`, `video_categories` |
+| Staging | `silver` | `stg_youtube__videos`, `stg_youtube__channels`, `stg_youtube__backfill_progress`; seeds `seed_channels`, `seed_video_categories` |
 | Intermediate | `silver` | `int_videos__features` (format, duration bucket, timing, age, title features) |
 | Star schema | `gold` | `dim_channel`, `dim_video`, `fct_video`, `fct_channel_snapshot` (incremental) |
 | Analysis marts | `gold` | `mart_channel_overview`, `mart_shorts_vs_long`, `mart_video_success_factors`, `mart_upload_cadence`, `mart_video_lifecycle`, `mart_engagement` (one per question) |
@@ -106,7 +106,7 @@ scripts/dbt build    # seeds, models, and tests (warehouse credentials loaded fr
 ```
 dags/                 Airflow DAGs (thin wrappers around src/)
 src/youtube_pipeline/ extraction and loading package, testable without Airflow
-dbt/                  dbt project (staging, intermediate, marts; seeds/channels.csv)
+dbt/                  dbt project (staging, intermediate, marts; seeds/seed_channels.csv)
 soda/                 Soda data quality checks
 tests/                unit tests (mocked API) and integration tests (real Postgres)
 docker/               Airflow Dockerfile and warehouse init scripts

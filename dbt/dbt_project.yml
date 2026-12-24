@@ -34,7 +34,7 @@ models:
 seeds:
   youtube_channels:
     +schema: silver
-    channels:
+    seed_channels:
       +column_types:
         rank: integer
         channel_id: text
@@ -42,7 +42,7 @@ seeds:
         channel_type: text
         primary_language: text
         country: text
-    video_categories:
+    seed_video_categories:
       +column_types:
         category_id: integer
         category_name: text

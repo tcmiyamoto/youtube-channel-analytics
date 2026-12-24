@@ -1,4 +1,4 @@
-"""Read and validate the hand-curated channel seed list (dbt/seeds/channels.csv)."""
+"""Read and validate the hand-curated channel seed list (dbt/seeds/seed_channels.csv)."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class SeedChannel:
 
 
 def read_channels(path: Path) -> list[SeedChannel]:
-    """Load channels.csv in rank order, failing loudly on bad rows rather than skipping them."""
+    """Load seed_channels.csv in rank order, failing loudly on bad rows rather than skipping them."""
     with open(path, newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
 

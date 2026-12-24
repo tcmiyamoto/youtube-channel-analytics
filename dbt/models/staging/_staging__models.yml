@@ -21,7 +21,7 @@ models:
           - not_null
           - relationships:
               arguments:
-                to: ref('channels')
+                to: ref('seed_channels')
                 field: channel_id
       - name: owner_channel_id
         description: snippet.channelId. Differs from channel_id for merged-channel uploads (e.g. VEVO).

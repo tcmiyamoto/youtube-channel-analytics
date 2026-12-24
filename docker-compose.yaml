@@ -45,7 +45,7 @@ x-airflow-common: &airflow-common
     WAREHOUSE_HOST: warehouse
     WAREHOUSE_PORT: "5432"
     PIPELINE_DATA_DIR: /opt/airflow/data
-    CHANNEL_SEEDS_PATH: /opt/airflow/dbt/seeds/channels.csv
+    CHANNEL_SEEDS_PATH: /opt/airflow/dbt/seeds/seed_channels.csv
     # Keep dbt's build artifacts inside the container, so they don't clash with a local run.
     DBT_TARGET_PATH: /tmp/dbt/target
     DBT_LOG_PATH: /tmp/dbt/logs

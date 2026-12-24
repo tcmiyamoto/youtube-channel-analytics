@@ -36,7 +36,7 @@ Pin versions in requirements files.
 ## Data source
 
 ### Channel seed
-- `dbt/seeds/channels.csv` with columns: `rank, channel_id, channel_name, channel_type, primary_language, country`
+- `dbt/seeds/seed_channels.csv` with columns: `rank, channel_id, channel_name, channel_type, primary_language, country`
 - Source: Wikipedia "List of most-subscribed YouTube channels" (snapshot taken December 2026). Take the top 50 after removing **TV networks and news channels** (e.g. SET India, Sony SAB, Zee TV, Colors TV, Aaj Tak, ARY Digital, HAR PAL GEO, WWE), and backfill from the rest of the list until there are 50.
 - `channel_type` is hand-tagged, because the API has no clean category for a channel. Accepted values: `creator, kids, music_label, music_artist, sports, how_to, film, faith, gaming`. Adjust the list once, in the seed and in the accepted_values test together.
 - Look channels up by **channel ID**, not handle. IDs are stable, and one `channels.list` call takes 50 of them.
@@ -107,7 +107,7 @@ Soda bronze checks: no null IDs, no duplicate (backfill_id, video_id), row count
 ```
 dags/                 Airflow DAGs
 src/youtube_pipeline/ extraction + loading package (importable, testable outside Airflow)
-dbt/                  dbt project (models/staging, intermediate, marts; seeds/channels.csv)
+dbt/                  dbt project (models/staging, intermediate, marts; seeds/seed_channels.csv)
 soda/                 Soda configuration + checks
 tests/unit/           pure Python tests (parsing, batching, pagination and resume with mocked API)
 tests/integration/    tests against a real Postgres container
@@ -126,7 +126,7 @@ Work one phase at a time. At the end of each phase: run it, show Tyler the resul
 
 1. **Scaffold + API smoke test.** Done (from the earlier music version of this project).
 2. **Docker + Postgres + Airflow up.** Done.
-3. **Seed + resumable backfill + bronze.** Write `channels.csv`. Adapt the existing extract and load code for the channel-ID flow, the progress table, and per-run budgets. Prove resume works: run with a small budget, kill the run, rerun, and show no duplicates and no skipped pages. Then start the real backfill.
+3. **Seed + resumable backfill + bronze.** Write `seed_channels.csv`. Adapt the existing extract and load code for the channel-ID flow, the progress table, and per-run budgets. Prove resume works: run with a small budget, kill the run, rerun, and show no duplicates and no skipped pages. Then start the real backfill.
 4. **dbt silver + gold.** Replace the music models with the models above. All models and tests pass via `dbt build`.
 5. **Soda gates + DAGs.** Both DAGs run end to end in Airflow, including a deliberately failing check to prove the gate halts the run.
 6. **Tests + CI.** pytest suites, including resume logic with a mocked API, and a GitHub Actions workflow that runs lint, unit tests, and dbt build against a Postgres service container.

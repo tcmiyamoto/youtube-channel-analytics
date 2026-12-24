@@ -54,7 +54,7 @@ def load_settings() -> Settings:
         backfill_id=os.environ.get("BACKFILL_ID", DEFAULT_BACKFILL_ID),
         data_dir=Path(os.environ.get("PIPELINE_DATA_DIR", PROJECT_ROOT / "data")),
         seeds_path=Path(
-            os.environ.get("CHANNEL_SEEDS_PATH", PROJECT_ROOT / "dbt" / "seeds" / "channels.csv")
+            os.environ.get("CHANNEL_SEEDS_PATH", PROJECT_ROOT / "dbt" / "seeds" / "seed_channels.csv")
         ),
         warehouse_host=os.environ.get("WAREHOUSE_HOST", "localhost"),
         warehouse_port=int(os.environ.get("WAREHOUSE_PORT", "5433")),

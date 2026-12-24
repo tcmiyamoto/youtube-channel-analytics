@@ -2,7 +2,7 @@
 
 with seed as (
 
-    select * from {{ ref('channels') }}
+    select * from {{ ref('seed_channels') }}
 
 ),
 

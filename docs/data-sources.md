@@ -12,7 +12,7 @@ news segments. They behave like a TV schedule, not a YouTube channel, and would 
 video counts. Excluded from the original top 50: SET India, Sony SAB, Zee TV, Colors TV,
 WWE, HAR PAL GEO, Aaj Tak, ARY Digital HD.
 
-The final list is in [dbt/seeds/channels.csv](../dbt/seeds/channels.csv).
+The final list is in [dbt/seeds/seed_channels.csv](../dbt/seeds/seed_channels.csv).
 
 ### Hand-tagged columns
 

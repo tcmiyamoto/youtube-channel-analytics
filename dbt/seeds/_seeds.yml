@@ -1,7 +1,7 @@
 version: 2
 
 seeds:
-  - name: channels
+  - name: seed_channels
     description: >
       The 50 most-subscribed YouTube channels (Wikipedia list, December 2026) after removing
       TV networks and news. channel_type, primary_language and country are hand-tagged.
@@ -17,7 +17,7 @@ seeds:
               arguments:
                 values: ["creator", "kids", "music_label", "music_artist", "sports", "how_to", "film", "faith", "gaming"]
 
-  - name: video_categories
+  - name: seed_video_categories
     description: YouTube video category IDs and names (videoCategories.list, regionCode=US, fetched 2026-12-22).
     columns:
       - name: category_id

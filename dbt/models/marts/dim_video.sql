@@ -14,7 +14,7 @@ features as (
 
 categories as (
 
-    select * from {{ ref('video_categories') }}
+    select * from {{ ref('seed_video_categories') }}
 
 )
 
