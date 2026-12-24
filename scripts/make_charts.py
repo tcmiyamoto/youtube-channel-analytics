@@ -25,6 +25,7 @@ COMPILED = PROJECT_ROOT / "dbt" / "target" / "compiled" / "youtube_channels" / "
 # Validated two-slot categorical palette (blue, orange) on a white surface, plus text inks.
 BLUE, ORANGE = "#257de0", "#f47230"
 INK, INK_2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+CONTEXT = "#b3b3b3"  # gray for bars that give context to the highlighted one
 SMALL_TYPES = {"sports", "gaming", "how_to"}  # one channel each: anecdotes, left out of the charts
 
 plt.rcParams.update({
@@ -100,13 +101,37 @@ def paired_bars(rows, *, key, a, b, a_label, b_label, title, subtitle, filename,
 
 
 def chart_channel_types() -> None:
-    paired_bars(
-        query("q1_channel_types"), key="channel_type",
-        a="pct_of_subscribers", b="pct_of_views", a_label="Share of subscribers", b_label="Share of views",
-        title="Kids channels punch above their subscriber count",
-        subtitle="Share of the 50 channels' subscribers and lifetime views, ordered by views per subscriber",
-        filename="q1_channel_types.png", sort_by="views_per_subscriber",
-    )
+    """One bar per channel type: views per subscriber, the headline highlighted, average marked."""
+    rows = query("q1_channel_types")
+    average = next(float(r["views_per_subscriber"]) for r in rows if r["channel_type"] == "ALL CHANNELS")
+    rows = [r for r in rows if r["channel_type"] not in SMALL_TYPES and r["channel_type"] != "ALL CHANNELS"]
+    rows.sort(key=lambda r: float(r["views_per_subscriber"]))  # barh draws bottom-up: largest on top
+    values = [float(r["views_per_subscriber"]) for r in rows]
+    colors = [BLUE if r["channel_type"] == "kids" else CONTEXT for r in rows]
+
+    fig, ax = plt.subplots(figsize=(8.5, 4.9))
+    fig.subplots_adjust(left=0.17, right=0.95, top=0.80, bottom=0.10)
+    bars = ax.barh(range(len(rows)), values, height=0.5, color=colors)
+    for bar, v in zip(bars, values, strict=True):
+        ax.text(bar.get_width() + 12, bar.get_y() + bar.get_height() / 2, f"{v:,.0f}",
+                va="center", fontsize=10.5, color=INK)
+    ax.axvline(average, color=INK_2, linewidth=1.5, linestyle=(0, (6, 4)), zorder=0)
+    ax.text(average + 10, len(rows) - 0.45, f"All 50 channels: {average:,.0f}", fontsize=10, color=INK_2,
+            va="bottom")
+    ax.set_yticks(range(len(rows)), [r["channel_type"].replace("_", " ") for r in rows])
+    ax.tick_params(axis="y", length=0, labelsize=11, labelcolor=INK)
+    ax.tick_params(axis="x", length=0)
+    ax.set_xlim(0, max(values) * 1.12)
+    ax.set_ylim(-0.6, len(rows) - 0.1)
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_xlabel("Lifetime views per subscriber")
+    ax.grid(axis="x", color=GRID, linewidth=1)
+    ax.set_axisbelow(True)
+    ax.spines["left"].set_visible(False)
+    titled(fig, "Kids channels get the most views per subscriber",
+           "Lifetime views ÷ subscribers. Creators have the most subscribers but sit below the average")
+    fig.savefig(OUT / "q1_channel_types.png", facecolor="white")
+    plt.close(fig)
 
 
 def chart_shorts() -> None:

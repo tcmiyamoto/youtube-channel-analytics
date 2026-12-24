@@ -101,23 +101,27 @@ question has a query in [dbt/analyses/](dbt/analyses/) (`scripts/findings q1_cha
 Charts are rendered from the same queries by `scripts/make_charts.py`; channel types with a
 single channel (sports, gaming, how_to) are left out of them.
 
-### 1. Kids channels get the most out of each subscriber; creators have the most subscribers
+### 1. Kids channels get the most views per subscriber; creators have the most subscribers
 
-![Share of subscribers vs share of views by channel type](docs/images/q1_channel_types.png)
+![Lifetime views per subscriber by channel type](docs/images/q1_channel_types.png)
 
-| Channel type | Channels | Views per subscriber | Share of subscribers | Share of views | Views per video |
+| Channel type | Channels | Views per subscriber | vs. average | Share of subscribers | Share of views |
 |---|---|---|---|---|---|
-| kids | 9 | **943** | 19.8% | **28.7%** | **58.2M** |
-| music_label | 9 | 873 | 18.3% | 24.6% | 7.0M |
-| film | 3 | 676 | 4.8% | 5.0% | 2.6M |
-| creator | 19 | 507 | **42.0%** | 32.7% | 16.5M |
-| music_artist | 5 | 502 | 7.6% | 5.9% | 40.5M |
-| faith | 2 | 407 | 3.1% | 1.9% | 1.5M |
+| kids | 9 | **943** | **+45%** | 19.8% | 28.7% |
+| music_label | 9 | 873 | +34% | 18.3% | 24.6% |
+| film | 3 | 676 | +4% | 4.8% | 5.0% |
+| creator | 19 | 507 | −22% | **42.0%** | 32.7% |
+| music_artist | 5 | 502 | −23% | 7.6% | 5.9% |
+| faith | 2 | 407 | −37% | 3.1% | 1.9% |
+| **All 50 channels** | 50 | **651** | | 100% | 100% |
 
-- Kids channels get 943 views per subscriber, the highest of any type, consistent with children rewatching the same videos.
-- Music labels win on volume: 120,000 videos (37% of all uploads) at a modest 7M views each.
-- Subscribers don't guarantee views: Cristiano Ronaldo's channel has 84M subscribers but only
-  20 views per subscriber, the lowest of the 50.
+- Each kids-channel subscriber brings 943 lifetime views, 45% above average, consistent with
+  children rewatching the same videos. Kids channels have a fifth of the subscribers but over a
+  quarter of the views.
+- Creators are the opposite: the most subscribers (42%) but a below-average return on each one.
+  A big subscriber count is not the same as a big audience.
+- The extreme case: Cristiano Ronaldo's channel has 84M subscribers but only 20 views per
+  subscriber, the lowest of the 50 (sports has one channel, so it's left out of the chart).
 
 ### 2. Shorts are a creator format; music and kids channels still live on long-form
 
