@@ -105,14 +105,14 @@ single channel (sports, gaming, how_to) are left out of them.
 
 ![Share of subscribers vs share of views by channel type](docs/images/q1_channel_types.png)
 
-| Channel type | Channels | Share of subscribers | Share of views | Views per video | Views per subscriber |
+| Channel type | Channels | Views per subscriber | Share of subscribers | Share of views | Views per video |
 |---|---|---|---|---|---|
-| creator | 19 | 42.0% | 32.7% | 16.5M | 507 |
-| kids | 9 | 19.8% | **28.7%** | **58.2M** | **943** |
-| music_label | 9 | 18.3% | 24.6% | 7.0M | 873 |
-| music_artist | 5 | 7.6% | 5.9% | 40.5M | 502 |
-| film | 3 | 4.8% | 5.0% | 2.6M | 676 |
-| faith | 2 | 3.1% | 1.9% | 1.5M | 407 |
+| kids | 9 | **943** | 19.8% | **28.7%** | **58.2M** |
+| music_label | 9 | 873 | 18.3% | 24.6% | 7.0M |
+| film | 3 | 676 | 4.8% | 5.0% | 2.6M |
+| creator | 19 | 507 | **42.0%** | 32.7% | 16.5M |
+| music_artist | 5 | 502 | 7.6% | 5.9% | 40.5M |
+| faith | 2 | 407 | 3.1% | 1.9% | 1.5M |
 
 - Kids channels get 943 views per subscriber, the highest of any type, consistent with children rewatching the same videos.
 - Music labels win on volume: 120,000 videos (37% of all uploads) at a modest 7M views each.

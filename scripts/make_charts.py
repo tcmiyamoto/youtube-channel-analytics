@@ -68,10 +68,13 @@ def legend(ax, labels_colors, *, loc="lower right") -> None:
               labelcolor=INK_2, handlelength=1, handleheight=1)
 
 
-def paired_bars(rows, *, key, a, b, a_label, b_label, title, subtitle, filename, xmax=None) -> None:
-    """Horizontal paired bars per channel type, each bar labelled with its value."""
+def paired_bars(rows, *, key, a, b, a_label, b_label, title, subtitle, filename, xmax=None, sort_by=None) -> None:
+    """Horizontal paired bars per channel type, each bar labelled with its value.
+
+    Rows are ordered by sort_by (default: the second measure), largest at the top.
+    """
     rows = [r for r in rows if r[key] not in SMALL_TYPES and r[key] != "ALL CHANNELS"]
-    rows.sort(key=lambda r: float(r[b]))
+    rows.sort(key=lambda r: float(r[sort_by or b]))  # barh draws bottom-up, so ascending = largest on top
     labels = [r[key].replace("_", " ") for r in rows]
     y = range(len(rows))
     h = 0.34  # bar thickness in row units: thin, leaving air in each row
@@ -101,8 +104,8 @@ def chart_channel_types() -> None:
         query("q1_channel_types"), key="channel_type",
         a="pct_of_subscribers", b="pct_of_views", a_label="Share of subscribers", b_label="Share of views",
         title="Kids channels punch above their subscriber count",
-        subtitle="Share of the 50 channels' subscribers and lifetime views, by channel type",
-        filename="q1_channel_types.png",
+        subtitle="Share of the 50 channels' subscribers and lifetime views, ordered by views per subscriber",
+        filename="q1_channel_types.png", sort_by="views_per_subscriber",
     )
 
 

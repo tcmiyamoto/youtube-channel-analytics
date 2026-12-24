@@ -14,4 +14,4 @@ select
     round(sum(channel_view_count)::numeric / sum(subscriber_count))             as views_per_subscriber
 from {{ ref('mart_channel_overview') }}
 group by channel_type
-order by subscribers_m desc
+order by views_per_subscriber desc
