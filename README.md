@@ -98,8 +98,12 @@ scripts/dbt build    # seeds, models, and tests (warehouse credentials loaded fr
 
 Data: **275,590 videos** from 50 channels, with stats as of December 22–23, 2026. Each
 question has a query in [dbt/analyses/](dbt/analyses/) (`scripts/findings q1_channel_types`).
+Charts are rendered from the same queries by `scripts/make_charts.py`; channel types with a
+single channel (sports, gaming, how_to) are left out of them.
 
 ### 1. Kids channels get the most out of each subscriber; creators have the most subscribers
+
+![Share of subscribers vs share of views by channel type](docs/images/q1_channel_types.png)
 
 | Channel type | Channels | Share of subscribers | Share of views | Views per video | Views per subscriber |
 |---|---|---|---|---|---|
@@ -116,6 +120,8 @@ question has a query in [dbt/analyses/](dbt/analyses/) (`scripts/findings q1_cha
   20 views per subscriber, the lowest of the 50.
 
 ### 2. Shorts are a creator format; music and kids channels still live on long-form
+
+![Shorts share of uploads and views by channel type](docs/images/q2_shorts_by_type.png)
 
 | Channel type | Uploads that are Shorts | Views from Shorts |
 |---|---|---|
@@ -148,6 +154,8 @@ question has a query in [dbt/analyses/](dbt/analyses/) (`scripts/findings q1_cha
 
 ### 4. Posting more is associated with fewer views per video
 
+![Median views per video by upload-cadence quartile](docs/images/q4_upload_cadence.png)
+
 Each channel's months were split into quartiles by upload count and compared with the same channel's
 other months, so big and small channels aren't mixed.
 
@@ -160,6 +168,8 @@ other months, so big and small channels aren't mixed.
   filler in busy months, or post more when views are already down.
 
 ### 5. Shorts peak within about 3 months; long-form keeps growing for years
+
+![Median lifetime views by video age, Shorts vs long-form](docs/images/q5_video_lifecycle.png)
 
 | Video age | Long-form median views | Shorts median views |
 |---|---|---|
@@ -213,6 +223,7 @@ other months, so big and small channels aren't mixed.
 | [docs/backfill.md](docs/backfill.md) | How the resumable backfill works, its failure modes, and how resume was tested |
 | [docs/data-sources.md](docs/data-sources.md) | How the 50 channels were chosen, API endpoints and quota costs, known API quirks |
 | [docs/runbook.md](docs/runbook.md) | Commands for running, monitoring, and recovering the pipeline |
+| [dbt docs site](https://tcmiyamoto.github.io/youtube-channel-analytics/) | Interactive lineage graph, every model and column described, all tests (built from synthetic sample data by CI) |
 
 ## Repo layout
 
