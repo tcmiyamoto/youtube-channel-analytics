@@ -11,7 +11,7 @@ A portfolio data engineering project. It backfills the full video catalogs of Yo
 5. Lifecycle: how do lifetime views relate to video age (older videos have had longer to accumulate)?
 6. Engagement: likes and comments per view by channel type, language, and country.
 
-This is a **one-time backfill plus an optional weekly refresh**, not a daily pipeline. The data engineering focus is a resumable, quota-aware, idempotent backfill that spans several days, and is then modeled and quality-gated.
+This is a **one-time backfill, then a daily incremental top-up** (decided 2026-12-23): new uploads, their Shorts labels, and daily stats for videos under 30 days old, about 200 units a day. The data engineering focus is a resumable, quota-aware, idempotent backfill that spans several days, and is then modeled and quality-gated.
 
 Reference project (structure and teaching value only, don't copy its row-by-row upsert logic):
 https://github.com/Morobang/youtube-data-pipeline
@@ -97,7 +97,7 @@ dbt tests: unique and not_null on keys, relationships between facts and dims, ac
 ## Orchestration (Airflow)
 
 Two DAGs:
-1. **`youtube_backfill`**: daily in America/Los_Angeles, `catchup=False`. `extract_and_load_batch`, which runs until done or out of budget, then `soda_check_bronze`, then `dbt_build`, then `soda_check_gold`. Once progress shows every channel `done`, the extract task is a no-op, and Tyler can pause the DAG.
+1. **`youtube_backfill`**: daily in America/Los_Angeles, `catchup=False`. `extract_and_load_batch`, which runs until done or out of budget, then `soda_check_bronze`, then `dbt_build`, then `soda_check_gold`. Once progress shows every channel `done`, the extract task switches to the daily incremental top-up (`src/youtube_pipeline/incremental.py`). Both DAGs were unpaused on 2026-12-23.
 2. **`youtube_channel_refresh`**: weekly (decided: build it). One `channels.list` call for all 50 (1 unit), then load, Soda, and dbt build. Optionally re-pull stats for each channel's most recent N videos.
 
 Soda bronze checks: no null IDs, no duplicate (backfill_id, video_id), row count growing or flat run over run. Soda gold checks halt the run on failure. Pass the API key via env var or an Airflow connection, never hardcoded.

@@ -60,6 +60,21 @@ docker compose exec airflow-scheduler bash -c 'cd /opt/airflow/soda && /home/air
 docker compose exec airflow-scheduler /home/airflow/dbt-venv/bin/dbt build --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt
 ```
 
+## Daily operation (after the backfill)
+
+Both DAGs run unattended once unpaused (they were unpaused on 2026-12-23):
+
+| DAG | When | What | Quota |
+|---|---|---|---|
+| `youtube_backfill` | daily 00:30 Pacific | channel snapshot, then new uploads, new Shorts labels, and stats for videos under 30 days old | about 200 units |
+| `youtube_channel_refresh` | Mondays 06:00 Pacific | channel snapshot only | 1 unit |
+
+Runs need the Mac awake and Docker running at those times. A missed day is fine: the next run
+finds every upload since the last one (it walks each playlist until it reaches a known video),
+though that day's stats reading for recent videos is skipped.
+
+`INCREMENTAL_STATS_DAYS` (default 30) sets how far back the daily stats refresh reaches.
+
 ## Checking progress
 
 ```bash

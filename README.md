@@ -8,7 +8,9 @@ in Docker.
 The interesting engineering problem: the full pull is about **275,000 videos and 11,000 API
 quota units**, more than the API allows in a day (10,000). So the extract is built as a
 **resumable, quota-aware, idempotent backfill** that stops cleanly when its budget runs out
-and picks up exactly where it left off the next day, even after a crash.
+and picks up exactly where it left off the next day, even after a crash. Once the backfill is
+complete, the same daily job switches to an **incremental top-up** (new uploads, their Shorts
+labels, and fresh stats for recent videos) for about 200 units a day.
 
 ## Questions it answers
 
@@ -87,9 +89,9 @@ scripts/dbt build    # seeds, models, and tests (warehouse credentials loaded fr
 
 | Layer | Schema | Models |
 |---|---|---|
-| Staging | `silver` | `stg_youtube__videos`, `stg_youtube__channels`, `stg_youtube__backfill_progress`; seeds `seed_channels`, `seed_video_categories` |
+| Staging | `silver` | `stg_youtube__videos`, `stg_youtube__channels`, `stg_youtube__backfill_progress`, `stg_youtube__shorts_playlist_items`, `stg_youtube__shorts_progress`, `stg_youtube__video_stats`; seeds `seed_channels`, `seed_video_categories` |
 | Intermediate | `silver` | `int_videos__features` (format, duration bucket, timing, age, title features) |
-| Star schema | `gold` | `dim_channel`, `dim_video`, `fct_video`, `fct_channel_snapshot` (incremental) |
+| Star schema | `gold` | `dim_channel`, `dim_video`, `fct_video`, `fct_channel_snapshot` and `fct_video_daily_stats` (both incremental) |
 | Analysis marts | `gold` | `mart_channel_overview`, `mart_shorts_vs_long`, `mart_video_success_factors`, `mart_upload_cadence`, `mart_video_lifecycle`, `mart_engagement` (one per question) |
 
 ## Findings

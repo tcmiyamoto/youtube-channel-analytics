@@ -44,6 +44,7 @@ Then dbt builds silver and gold from bronze, and Soda checks bronze and gold (Ph
 | `bronze.backfill_runs` | run | Quota used, pages, rows inserted, and why the run stopped. |
 | `bronze.raw_shorts_playlist_items` | backfill, video | IDs listed in each channel's Shorts-only playlist: YouTube's own Shorts labels. |
 | `bronze.shorts_progress` | backfill, channel | Checkpoint for paging the Shorts playlists. Updated in place. |
+| `bronze.raw_video_stats` | video × day | Daily statistics for videos under 30 days old (the incremental refresh). A same-day rerun replaces that day's reading. |
 
 DDL: [src/youtube_pipeline/sql/bronze_tables.sql](../src/youtube_pipeline/sql/bronze_tables.sql).
 
@@ -74,8 +75,12 @@ the core design choice of the extract.
 playlists include videos owned by a merged VEVO channel. Recording `seed_channel_id` keeps
 those videos attributed to the channel that actually shows them.
 
-**One-time backfill, not a daily pipeline.** The questions are about catalogs, not daily
-movement. A weekly channel snapshot (1 quota unit) adds subscriber and view trends cheaply.
+**One-time backfill, then a daily top-up.** The questions are about catalogs, so the heavy
+lifting is the one-time backfill. Once it's done, each daily run reads only the newest page
+of every uploads and Shorts playlist, stopping at the first video already stored, and
+re-reads stats for videos under 30 days old: about 200 quota units a day. The order matters:
+new uploads first, then Shorts lists, so a video only takes a Shorts label from a list read
+after it was stored (dbt checks this and otherwise falls back to the duration rule).
 
 **Two Postgres containers.** Airflow's metadata and the warehouse are kept apart, as in
 production: the warehouse can be wiped or rebuilt without touching Airflow's state.

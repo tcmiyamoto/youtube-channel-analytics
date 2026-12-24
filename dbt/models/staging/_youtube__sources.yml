@@ -34,3 +34,14 @@ sources:
             data_tests: [not_null]
       - name: shorts_progress
         description: Checkpoint and counts for paging each channel's Shorts playlist.
+      - name: raw_video_stats
+        description: >
+          Daily statistics readings for recent videos (the incremental refresh), one per
+          video per day. statistics and status parts only.
+        config:
+          loaded_at_field: extracted_at
+          freshness:
+            warn_after: {count: 2, period: day}   # the incremental runs daily
+        columns:
+          - name: video_id
+            data_tests: [not_null]

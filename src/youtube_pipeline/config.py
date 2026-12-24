@@ -21,6 +21,7 @@ class Settings:
     youtube_api_key: str = field(repr=False)
     quota_cap_per_run: int
     landing_retention_days: int
+    incremental_stats_days: int
     backfill_id: str
     data_dir: Path
     seeds_path: Path
@@ -51,6 +52,7 @@ def load_settings() -> Settings:
         youtube_api_key=os.environ.get("YOUTUBE_API_KEY", "").strip(),
         quota_cap_per_run=int(os.environ.get("YOUTUBE_QUOTA_CAP_PER_RUN", "9000")),
         landing_retention_days=int(os.environ.get("LANDING_RETENTION_DAYS", "7")),
+        incremental_stats_days=int(os.environ.get("INCREMENTAL_STATS_DAYS", "30")),
         backfill_id=os.environ.get("BACKFILL_ID", DEFAULT_BACKFILL_ID),
         data_dir=Path(os.environ.get("PIPELINE_DATA_DIR", PROJECT_ROOT / "data")),
         seeds_path=Path(

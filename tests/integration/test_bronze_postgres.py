@@ -4,13 +4,13 @@ These are the guarantees the whole backfill rests on, proven where they actually
 (Postgres transactions and unique constraints), with a fake API instead of the network.
 """
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import psycopg2
 import pytest
-from sample_data import FakeYouTubeAPI, SimulatedCrash, make_channel, sample_videos_for_channel
+from sample_data import FakeYouTubeAPI, SimulatedCrash, make_channel, make_video, sample_videos_for_channel
 
-from youtube_pipeline import backfill, bronze, shorts
+from youtube_pipeline import backfill, bronze, incremental, shorts
 from youtube_pipeline.seeds import SeedChannel
 from youtube_pipeline.youtube_client import YouTubeClient
 
@@ -175,3 +175,72 @@ def test_shorts_pull_resumes_after_budget_stop(conn, api, tmp_path):
     stored = [row[0] for row in query(conn, "select video_id from bronze.raw_shorts_playlist_items")]
     assert len(stored) == len(set(stored))
     assert set(stored) == fake_shorts(api)
+
+
+# ---- daily incremental -----------------------------------------------------
+
+
+def upload_new_video(api, seed, video_id, *, short):
+    """Simulate a channel uploading after the backfill: newest first in its playlists."""
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    video = make_video(video_id, seed.channel_id, duration="PT40S" if short else "PT12M", published_at=now)
+    api.videos[video_id] = video
+    api.playlists["UU" + seed.channel_id[2:]].insert(0, video_id)
+    if short:
+        api.playlists.setdefault("UUSH" + seed.channel_id[2:], []).insert(0, video_id)
+
+
+def run_daily(conn, api, tmp_path, *, budget=1000, run_id="daily"):
+    client = YouTubeClient("fake-key", budget, session=api, sleep=lambda s: None)
+    return incremental.run_incremental(conn, client, backfill_id="t", data_dir=tmp_path, run_id=run_id,
+                                       run_date=date(2026, 12, 24)), client
+
+
+@pytest.fixture
+def backfilled(conn, api, tmp_path):
+    run_once(conn, api, tmp_path)
+    run_shorts(conn, api, tmp_path)
+    return conn
+
+
+def test_incremental_adds_only_new_videos_and_their_shorts_labels(backfilled, api, tmp_path):
+    conn = backfilled
+    before = scalar(conn, "select count(*) from bronze.raw_videos")
+    upload_new_video(api, SEEDS[0], "newShort0001", short=True)
+    upload_new_video(api, SEEDS[0], "newLong00001", short=False)
+    upload_new_video(api, SEEDS[2], "newLong00002", short=False)
+
+    result, client = run_daily(conn, api, tmp_path)
+
+    assert result.stop_reason == "complete"
+    assert (result.new_videos, result.new_shorts) == (3, 1)
+    assert scalar(conn, "select count(*) from bronze.raw_videos") == before + 3
+    assert scalar(conn, "select count(*) from bronze.raw_shorts_playlist_items where video_id = 'newShort0001'") == 1
+    # One playlist page per channel and list is enough: each first page reaches known videos.
+    assert result.pages == 2 * len(SEEDS)
+    # Checkpoint counters still match the rows stored (the bronze Soda check).
+    assert scalar(conn, "select sum(videos_inserted) from bronze.backfill_progress") == before + 3
+    # Only the three new videos are recent enough for a stats reading.
+    assert result.stats_read == 3
+
+
+def test_incremental_rerun_same_day_changes_nothing(backfilled, api, tmp_path):
+    conn = backfilled
+    upload_new_video(api, SEEDS[1], "newLong00003", short=False)
+    run_daily(conn, api, tmp_path)
+    videos = scalar(conn, "select count(*) from bronze.raw_videos")
+    second, _ = run_daily(conn, api, tmp_path, run_id="daily-rerun")
+    assert (second.new_videos, second.new_shorts) == (0, 0)
+    assert scalar(conn, "select count(*) from bronze.raw_videos") == videos
+    assert scalar(conn, "select count(*) from bronze.raw_video_stats") == 1  # same day: replaced, not added
+
+
+def test_incremental_out_of_budget_stops_cleanly_and_catches_up_next_day(backfilled, api, tmp_path):
+    conn = backfilled
+    upload_new_video(api, SEEDS[0], "newShort0002", short=True)
+    first, _ = run_daily(conn, api, tmp_path, budget=4)
+    assert first.stop_reason == "budget"
+    second, _ = run_daily(conn, api, tmp_path, run_id="next-day")
+    assert second.stop_reason == "complete"
+    assert scalar(conn, "select count(*) from bronze.raw_videos where video_id = 'newShort0002'") == 1
+    assert scalar(conn, "select count(*) from bronze.raw_shorts_playlist_items where video_id = 'newShort0002'") == 1

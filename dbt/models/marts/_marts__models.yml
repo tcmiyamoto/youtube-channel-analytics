@@ -59,6 +59,24 @@ models:
                 to: ref('dim_channel')
                 field: channel_id
 
+  - name: fct_video_daily_stats
+    description: >
+      One row per video per day while the video is recent (incremental). Views, likes and
+      comments at each daily reading, for tracking how new videos gain views. Fed by the
+      daily incremental refresh; empty until it has run.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [video_id, snapshot_date]
+    columns:
+      - name: video_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_video')
+                field: video_id
+
   # ---- analysis marts ----------------------------------------------------
   - name: mart_channel_overview
     description: "Q1. One row per channel: subscribers, views, views per subscriber and per video, Shorts share."

@@ -1,10 +1,12 @@
-"""Daily resumable backfill of the 50 seed channels' videos, then quality gates and dbt.
+"""Daily pipeline for the 50 seed channels: extract, then quality gates and dbt.
 
     extract_and_load_batch -> soda_check_bronze -> dbt_build -> soda_check_gold
 
-Each run spends up to `budget` quota units, picks up where the last run stopped, and
-exits successfully when the budget runs out (see docs/backfill.md). Once every channel
-is done, the extract step does nothing and the DAG can be paused.
+Until the one-time backfill is finished, each run spends up to `budget` quota units,
+picks up where the last run stopped, and exits successfully when the budget runs out
+(see docs/backfill.md). After that, each run is a daily top-up of about 200 units: new
+uploads, their Shorts labels, and fresh stats for videos under 30 days old
+(src/youtube_pipeline/incremental.py).
 
 Scheduled at 00:30 Pacific, just after the daily quota resets at midnight Pacific.
 """

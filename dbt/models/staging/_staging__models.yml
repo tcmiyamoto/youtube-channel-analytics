@@ -87,3 +87,10 @@ models:
     columns:
       - name: channel_id
         data_tests: [unique, not_null]
+
+  - name: stg_youtube__video_stats
+    description: One statistics reading per video per day, for videos in their first weeks.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [video_id, snapshot_date]

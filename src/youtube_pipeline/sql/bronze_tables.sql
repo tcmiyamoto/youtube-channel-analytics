@@ -94,3 +94,16 @@ create table if not exists bronze.shorts_progress (
     updated_at          timestamptz  not null default now(),
     primary key (backfill_id, channel_id)
 );
+
+-- Daily stats for recent videos (the incremental refresh). One reading per video per
+-- day: a rerun the same day replaces that day's reading. Lets dbt track how new videos
+-- gain views over their first weeks.
+create table if not exists bronze.raw_video_stats (
+    snapshot_date   date         not null,
+    video_id        text         not null,
+    seed_channel_id text         not null,
+    extracted_at    timestamptz  not null,
+    run_id          text         not null,
+    payload         jsonb        not null,
+    constraint raw_video_stats_one_per_day unique (snapshot_date, video_id)
+);

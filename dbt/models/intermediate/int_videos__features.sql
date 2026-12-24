@@ -16,21 +16,23 @@ listed_shorts as (
 ),
 
 -- Can a channel's Shorts list be trusted for a given video? Yes if the list was paged
--- to the end. If it hit the ~20k playlist cap, only for videos at least as new as the
--- oldest Short it lists (older Shorts fell off the end of the list).
+-- to the end, and read after the video was stored (a video added by today's incremental
+-- run before its Shorts list was rechecked isn't covered yet). If the list hit the ~20k
+-- playlist cap, only for videos at least as new as the oldest Short it lists.
 shorts_lists as (
 
     select
         progress.channel_id,
         progress.is_shorts_list_done,
         progress.hit_shorts_playlist_cap,
+        progress.shorts_list_checked_at,
         min(videos.published_at) as oldest_listed_short_at
     from {{ ref('stg_youtube__shorts_progress') }} as progress
     left join {{ ref('stg_youtube__shorts_playlist_items') }} as items
         on items.channel_id = progress.channel_id
     left join videos
         on videos.video_id = items.video_id
-    group by 1, 2, 3
+    group by 1, 2, 3, 4
 
 ),
 
@@ -41,6 +43,7 @@ labelled as (
         listed_shorts.video_id is not null as is_listed_short,
         coalesce(
             shorts_lists.is_shorts_list_done
+            and videos.extracted_at <= shorts_lists.shorts_list_checked_at
             and (not shorts_lists.hit_shorts_playlist_cap
                  or videos.published_at >= shorts_lists.oldest_listed_short_at),
             false

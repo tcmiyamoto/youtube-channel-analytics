@@ -177,11 +177,11 @@ class YouTubeClient:
             total_results=data.get("pageInfo", {}).get("totalResults"),
         )
 
-    def get_videos(self, video_ids: Iterable[str]) -> list[dict]:
+    def get_videos(self, video_ids: Iterable[str], parts: str = VIDEO_PARTS) -> list[dict]:
         """videos.list in batches of 50. Private or deleted videos are simply absent."""
         videos: list[dict] = []
         for batch in chunked(video_ids, MAX_IDS_PER_CALL):
-            data = self.get("videos", {"part": VIDEO_PARTS, "id": ",".join(batch)})
+            data = self.get("videos", {"part": parts, "id": ",".join(batch)})
             videos.extend(data.get("items", []))
         return videos
 
